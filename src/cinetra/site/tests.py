@@ -1,4 +1,5 @@
 import tempfile
+from unittest.mock import patch
 from pathlib import Path
 from django.test import TestCase, Client, override_settings
 from django.contrib.auth.models import User
@@ -6,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 from cinetra.cli import digest
 from cinetra.contracts import Storyboard
+from cinetra.education import LessonPlan
 from .models import VideoJob
 from .services import make_board, execute_job
 
@@ -49,6 +51,37 @@ class StudioTests(TestCase):
             title="Test",
             storyboard=make_board(DATA).model_dump(mode="json"),
         )
+
+    def test_lesson_script_review_edit_approval_and_owner_checks(self):
+        script = ("Why does the Moon orbit Earth? Gravity pulls it inward while its motion carries it forward. "
+                  "Those two effects curve its path. Imagine swinging a ball on a string. "
+                  "The string changes the ball's direction; gravity plays a similar role in space.")
+        self.client.force_login(self.user)
+        with patch("cinetra.site.views.NIMClient", return_value=None):
+            response = self.client.post(reverse("lesson_create"), {
+                "title": "The Moon's path", "subject": "orbits", "script": script,
+                "density": "accessible", "length": "short",
+            })
+        self.assertEqual(response.status_code, 302)
+        job = VideoJob.objects.get(title="The Moon's path")
+        self.assertEqual(job.storyboard["kind"], "education")
+        self.assertContains(self.client.get(reverse("job", args=[job.pk])), "Gravity pulls")
+        beat = job.storyboard["beats"][0]
+        self.client.post(reverse("edit_beat", args=[job.pk, 0]), {
+            "narration": beat["narration"] + " This is the edited sentence.",
+            "heading": beat["heading"], "visual": "cutout",
+            "visual_prompt": "A moving Moon", "search_term": "Moon",
+        })
+        job.refresh_from_db()
+        self.assertEqual(job.storyboard["beats"][0]["visual"], "cutout")
+        self.client.post(reverse("approve", args=[job.pk]))
+        job.refresh_from_db()
+        self.assertEqual(job.status, "queued")
+        self.assertEqual(job.approval_hash, digest(LessonPlan.model_validate(job.storyboard)))
+        self.assertEqual(self.client.post(reverse("edit_beat", args=[job.pk, 0])).status_code, 409)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(reverse("manifest", args=[job.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("captions", args=[job.pk])).status_code, 404)
 
     def test_signup_signin_logout_and_password_hash(self):
         response = self.client.post(

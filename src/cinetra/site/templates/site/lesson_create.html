@@ -1,0 +1,14 @@
+{% extends "site/base.html" %}{% block title %}New educational video — Cinetra{% endblock %}{% block content %}
+<div class="page-top"><a class="breadcrumb" href="{% url 'dashboard' %}">← MY STUDIO</a><span class="step-indicator"><b>01 Script</b><span>—</span>02 Review<span>—</span>03 Video</span></div>
+<div class="page-heading"><div><h1>Make an idea make sense<span class="green">.</span></h1><p>Start with a topic or bring your script. Review the narration and every visual before rendering.</p></div></div>
+<div class="creation-layout"><form method="post" class="panel creation-form">{% csrf_token %}{{ form.non_field_errors }}
+  <div class="panel-heading"><span class="step-number">01</span><h2>The lesson</h2></div>
+  <div class="field">{{ form.title.label_tag }}{{ form.title }}{{ form.title.errors }}</div>
+  <div class="field">{{ form.subject.label_tag }}{{ form.subject }}{{ form.subject.errors }}</div>
+  <div class="field">{{ form.script.label_tag }}{{ form.script }}{{ form.script.errors }}<small>We preserve your narration if you provide it. If blank, AI drafts a script for your review.</small></div>
+  <div class="panel-heading settings-heading"><span class="step-number">02</span><h2>Set the pace</h2></div>
+  <div class="form-grid"><div class="field">{{ form.density.label_tag }}{{ form.density }}{{ form.density.errors }}</div><div class="field">{{ form.length.label_tag }}{{ form.length }}{{ form.length.errors }}</div></div>
+  <p class="fine-print">Target length guides AI-written scripts. A script you provide keeps its own length. All videos render in 16:9, with the visual theme chosen for the subject.</p>
+  <div class="form-bottom"><span>No render starts yet.</span><button class="button">Plan my video <span>→</span></button></div>
+</form><aside class="creation-side"><div class="style-preview"><div class="preview-kicker">SCRIPT → VOICE → VISUALS</div><div class="preview-orbit"><i></i><b></b></div><h3>Show what the words mean.</h3><div class="color-swatches"><i></i><i></i><i></i></div></div><div class="side-note"><h3>How it comes together</h3><p>Each spoken beat gets its own visual: a diagram, a gently moving image, an animated object, or clear typography.</p><ul><li>Local voiceover and instrumental music</li><li>One review and approval before rendering</li><li>No metered video-generation API</li></ul><p class="fine-print">AI planning uses limited free-tier credits. Images may come from openly licensed Wikimedia Commons files, with source details saved in the project manifest. Local hosting still has a cost.</p></div></aside></div>
+{% endblock %}

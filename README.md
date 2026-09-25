@@ -2,11 +2,11 @@
 
 [GitHub repository](https://github.com/Mohamed-Yossri/cinetra) · [Live studio](https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai)
 
-A deterministic-first video studio with a working web app. Read [HANDOFF.md](HANDOFF.md) to continue development, and [AGENTS.md](AGENTS.md) for repository-specific agent instructions.
+A script-first educational video studio. Read [HANDOFF.md](HANDOFF.md) to continue development, [AGENTS.md](AGENTS.md) for repository instructions, and [the education architecture](docs/education-architecture.md) for the pipeline and next quality milestones.
 
 ## Website
 
-The app includes email/password sign-up and sign-in, private projects, prompt entry, landscape/portrait/square output, three themes, editable storyboards, a single approval gate, durable rendering jobs, progress, playback, MP4 downloads, retries, cancellation while queued, project deletion and password changes. It uses Django’s authentication/session/CSRF stack.
+The main flow creates narrated educational videos from a topic or supplied script. Users choose explanation depth and target length, review/edit the exact narration and visual choices, then approve once. Finished lessons have voiceover, gentle image movement, diagrams, pop-up illustrations, instrumental background music, downloadable captions, image credits and an MP4. The older short animation workflow remains available at `/studio/new/` for existing projects. The app also includes email/password sign-up and sign-in, private projects, durable jobs, progress, retries, queued cancellation, deletion and password changes. It uses Django’s authentication/session/CSRF stack.
 
 ```bash
 cd /teamspace/studios/this_studio
@@ -15,7 +15,7 @@ scripts/start-app.sh
 
 Open port 8080 through Lightning’s Ports panel. The current studio endpoint is [Cinetra](https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai). Availability follows the studio’s running state. On a regular local machine visit `http://localhost:8080`; set `CINETRA_HTTPS=0` for HTTP. Do not launch a second app/worker if they are already running.
 
-The web server and render worker are separate processes sharing `data/cinetra.sqlite3`. Queue entries survive restarts. Interrupted renders are marked failed and can be retried. A worker lock prevents simultaneous workers on this local installation. Defaults: one active renderer, six NIM HTTP attempts/job, five render reservations/user/day, twenty/studio/day, and at most three rendering attempts of one approved project. The quota ledger survives project deletion.
+The web server and render worker are separate processes sharing `data/cinetra.sqlite3`. Queue entries survive restarts. Interrupted renders are marked failed and can be retried. A worker lock prevents simultaneous workers on this local installation. Defaults: one active renderer, up to eight NIM attempts for selected Manim lesson diagrams, five render reservations/user/day, twenty/studio/day, and at most three rendering attempts of one approved project. The quota ledger survives project deletion.
 
 All web data is private to its account. Credentials, session state, generated files and logs live under ignored `data/`; nothing there should be pushed. Email verification and emailed password-reset links are not configured. Account password changes work; an administrator can use Django’s `changepassword` command for recovery.
 
@@ -25,6 +25,18 @@ All web data is private to its account. Credentials, session state, generated fi
 ```
 
 See [reuse research](docs/reuse-research.md) for the existing projects and components assessed before implementation.
+
+## Educational pipeline
+
+An authored script is preserved. For a topic-only request, NIM drafts a script. A second bounded planning request proposes a subject-appropriate palette, music mood and visual route per spoken beat. The review page displays those choices before approval; the approval hash covers the complete plan. After approval, Kokoro ONNX synthesizes each beat on CPU, so actual audio lengths drive the visual timing. Selected diagrams use the isolated Manim generator and repair loop; other beats use FFmpeg/Pillow cards, gentle Ken Burns motion, openly licensed Wikimedia Commons images when available, and transparent pop-up objects from licensed PNGs or local illustrations. If an image cannot be sourced, the local artwork still renders. Procedural instrumental music is mixed quietly beneath normalized narration. SRT and VTT captions are generated from beat and sentence timing, and a manifest records image sources and fallback counts.
+
+Install the Kokoro model files on a fresh machine before rendering lessons:
+
+```bash
+scripts/setup-education.sh
+```
+
+Model files stay in ignored `data/models/`. The setup script verifies the voice model after download. Educational rendering is English-only for now. Captions within a beat use word-proportional timing, so they are approximate; voice and visual beat boundaries use measured audio durations. The generated music is a local procedural instrumental bed, not a downloaded song or a claimed music-model output. Arbitrary AI-generated object cutouts are a planned enhancement.
 
 ## Rendering engine
 
@@ -76,7 +88,7 @@ Eight HTTP attempts per job by default (`render --max-calls 8`), including faile
 - A blank-frame heuristic at 20%, 50%, and 80%; object bounds checked during animation and at completion; duration, dimensions and FPS checks. Vision receives error context and a sampled image when a render exists. These are engineering checks, not a proof of semantic correctness or exhaustive visual QA.
 - Generated code runs under Linux bubblewrap with no network, no credentials, read-only Python/system libraries and only its own attempt directory writable, plus CPU/memory/file-size limits and a wall timeout. It fails closed if isolation cannot start. Use stronger container/cgroup isolation before exposing arbitrary prompts as a public multi-tenant service.
 - Resolution, FPS, aspect ratio, background and encoded output format are normalized. Fonts/palette are provided to generation and template defaults; generated code can still choose nonconforming styling. Font/color compliance is not yet a comprehensive validator.
-- H.264/yuv420p output with 48kHz stereo AAC. **The current videos are silent.** Narration, captions, music and loudness normalization of actual audio are not implemented; the audio target is reserved in the contract.
+- H.264/yuv420p output with 48kHz stereo AAC. Educational lessons include narration and music; legacy short animations are still silent. Audio and semantic QA should be reviewed by a person before publishing.
 
 ## Install and test
 
@@ -87,11 +99,11 @@ Python 3.11, Node 22+, FFmpeg, Cairo/Pango, fonts, bubblewrap and Chromium runti
 .venv/bin/cinetra doctor
 ```
 
-Tests exercise real Manim/FFmpeg renders, compile/blank/clipped failure paths, successful repair, hard fallback, approval invalidation, isolation, and API-call budgeting. They do not spend API credits.
+Tests exercise real Manim/FFmpeg and Kokoro renders, compile/blank/clipped failure paths, successful repair, hard fallback, approval invalidation, isolation, and API-call budgeting. They do not spend API credits.
 
 ## Scope and research
 
-This is a rendering foundation with a website, not yet a general multi-scene planner. The website makes one prompted scene and an optional deterministic closing card. `draft` wraps one user-authored scene; `import` accepts a manually authored storyboard. No automatic router, stock retrieval, narration, image generation or generative-video aggregator was added ahead of the repair-loop milestone. Initial hosting is this Lightning studio. Paid aggregation, music licensing and v1 languages remain undecided.
+The website now has a limited script-first lesson planner and visual router. It is not yet a factual research engine: topic-only scripts need human fact review, and Wikimedia images may be illustrative rather than evidence for a claim. The legacy CLI still wraps short animations. No paid video aggregator, Remotion, or local photorealistic image generation is used. Initial hosting is this Lightning studio.
 
 Source patterns inspected before implementation:
 

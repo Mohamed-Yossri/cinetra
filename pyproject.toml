@@ -6,7 +6,7 @@ name = "cinetra"
 version = "0.1.0"
 description = "Deterministic-first video compiler"
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2,<3", "openai>=1,<3", "manim==0.19.0", "pillow>=11", "numpy>=2", "psutil>=7,<8", "Django>=5.2,<5.3", "whitenoise>=6,<7", "gunicorn>=23,<24"]
+dependencies = ["pydantic>=2,<3", "openai>=1,<3", "manim==0.19.0", "pillow>=11", "numpy>=2", "psutil>=7,<8", "Django>=5.2,<5.3", "whitenoise>=6,<7", "gunicorn>=23,<24", "kokoro-onnx>=0.6,<1", "soundfile>=0.14,<1"]
 [project.scripts]
 cinetra = "cinetra.cli:main"
 [tool.pytest.ini_options]

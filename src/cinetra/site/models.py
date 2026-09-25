@@ -40,10 +40,14 @@ class VideoJob(models.Model):
 
     @property
     def total_duration(self):
+        if self.storyboard.get("kind") == "education":
+            return sum(len(beat["narration"].split()) for beat in self.storyboard["beats"]) / 2.5
         return sum(s["duration"] for s in self.storyboard["scenes"])
 
     @property
     def scene_count(self):
+        if self.storyboard.get("kind") == "education":
+            return len(self.storyboard["beats"])
         return len(self.storyboard["scenes"])
 
     @property

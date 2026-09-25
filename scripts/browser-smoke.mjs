@@ -1,4 +1,4 @@
-// Run against a local test instance. Creates one uniquely named account and one template-only video.
+// Run against a local test instance. Creates one uniquely named account and a short narrated lesson.
 import puppeteer from "../revideo/node_modules/puppeteer/lib/puppeteer/puppeteer.js";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -35,13 +35,12 @@ try {
     path: "data/browser/dashboard-empty.png",
     fullPage: true,
   });
-  await page.goto(base + "/studio/new/", { waitUntil: "networkidle0" });
-  await page.type("#id_title", "Ideas into motion");
-  await page.type(
-    "#id_prompt",
-    "A calm title animation about turning ideas into videos.",
-  );
-  await page.select("#id_mode", process.env.CINETRA_TEST_MODE || "template");
+  await page.goto(base + "/studio/new/lesson/", { waitUntil: "networkidle0" });
+  await page.type("#id_title", "Why the Moon orbits Earth");
+  await page.type("#id_subject", "The Moon's orbit around Earth");
+  await page.type("#id_script", "Why does the Moon orbit Earth? Gravity pulls it inward while its motion carries it forward. Together, those effects curve its path. Imagine swinging a ball on a string. The string changes the ball's direction; gravity plays a similar role in space.");
+  await page.select("#id_density", "accessible");
+  await page.select("#id_length", "short");
   await page.screenshot({ path: "data/browser/create.png", fullPage: true });
   await nav(() => page.click(".form-bottom button"));
   const jobUrl = page.url();
@@ -53,14 +52,14 @@ try {
   const cookies = (await page.cookies())
     .map((c) => `${c.name}=${c.value}`)
     .join("; ");
-  const deadline = Date.now() + 180000;
+  const deadline = Date.now() + 240000;
   let status;
   while (Date.now() < deadline) {
     status = await (
       await fetch(jobUrl + "status/", { headers: { Cookie: cookies } })
     ).json();
     if (status.status === "complete") break;
-    if (status.status === "failed") throw new Error("Template render failed");
+    if (status.status === "failed") throw new Error("Lesson render failed");
     await new Promise((r) => setTimeout(r, 2000));
   }
   if (status.status !== "complete") throw new Error("Render timed out");

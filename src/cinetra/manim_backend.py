@@ -11,6 +11,7 @@ from .media import normalize, validate, probe
 
 PROMPT = """Return only Python code for Manim Community 0.19.0. Define class GeneratedScene(Scene).
 Use only `from manim import *` and optionally math/numpy. No files, network, subprocess, external assets, LaTeX, Tex or MathTex.
+Return plain Python source only: no Markdown fence, introduction, or explanation. For dashed paths use DashedVMobject, never set_style(dash_length=...).
 Use Text and geometric primitives. Keep all objects inside a 0.4-unit safe margin.
 Use the supplied colors and font on EVERY object. Fit text to the frame. No camera/config changes.
 End with visible content. Total animation time must equal requested duration. Tell the visual story, not just a title card.
@@ -18,8 +19,12 @@ End with visible content. Total animation time must equal requested duration. Te
 
 
 def clean_code(text):
-    match = re.search(r"```(?:python)?\s*\n(.*?)```", text, re.S)
+    match = re.search(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
     code = match.group(1) if match else text.strip()
+    if not match and not code.startswith(("from manim", "import ")):
+        start = code.find("from manim import")
+        if start >= 0:
+            code = code[start:]
     tree = ast.parse(code)
     if not any(
         isinstance(n, ast.ClassDef) and n.name == "GeneratedScene" for n in tree.body
@@ -240,11 +245,18 @@ class ManimRenderer:
                     ) from exc
                 if attempt + 1 < self.attempts:
                     try:
-                        diagnosis = self.client.complete(
-                            "Diagnose this Manim failure briefly. " + error[-4000:],
-                            image=frames[1] if frames else None,
-                            vision=True,
-                        )
+                        # A pure duration mismatch has no visual diagnosis to make;
+                        # reserve the scarce vision call for actual frame failures.
+                        if error.startswith("Expected ") and "but generated " in error and ";" not in error:
+                            diagnosis = "Adjust play/wait run_time values to meet the requested duration exactly."
+                        elif "Traceback" in error or "SyntaxError" in error or "TypeError" in error:
+                            diagnosis = "Fix the Python/Manim API error in the traceback; preserve the requested visual."
+                        else:
+                            diagnosis = self.client.complete(
+                                "Diagnose this Manim failure briefly. " + error[-4000:],
+                                image=frames[1] if frames else None,
+                                vision=True,
+                            )
                         code = clean_code(
                             self.client.complete(
                                 prompt

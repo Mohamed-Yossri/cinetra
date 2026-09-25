@@ -5,6 +5,9 @@ from django.conf import settings
 from django.utils import timezone
 from cinetra.cli import digest, render_job
 from cinetra.contracts import SceneSpec, StyleContract, Storyboard
+from cinetra.education import LessonPlan
+from cinetra.education_media import render_lesson
+from cinetra.nim import NIMClient
 from .models import VideoJob
 
 logger = logging.getLogger(__name__)
@@ -54,7 +57,8 @@ def job_directory(job):
 def execute_job(job):
     """Called only by the single durable queue worker, never inside an HTTP request."""
     try:
-        board = Storyboard.model_validate(job.storyboard)
+        education = job.storyboard.get("kind") == "education"
+        board = LessonPlan.model_validate(job.storyboard) if education else Storyboard.model_validate(job.storyboard)
         if not job.approved_at or job.approval_hash != digest(board):
             raise ValueError("The storyboard approval does not match.")
         root = job_directory(job)
@@ -73,16 +77,23 @@ def execute_job(job):
 
         def progress(index, total, label):
             VideoJob.objects.filter(pk=job.pk).update(
-                progress=int(index / (total + 1) * 90),
+                progress=5 + int(index / (total + 1) * 85),
                 stage=label,
                 updated_at=timezone.now(),
             )
 
-        output = render_job(run, max_calls=6, on_progress=progress)
+        if education:
+            try:
+                diagram_client = NIMClient(max_calls=8) if any(beat.renderer == "manim" for beat in board.beats) else None
+            except RuntimeError:
+                diagram_client = None
+            output = render_lesson(board, run, on_progress=progress, diagram_client=diagram_client)
+        else:
+            output = render_job(run, max_calls=6, on_progress=progress)
         # Atomic publish: downloads never see a partially encoded file.
         output.replace(root / "output.mp4")
         manifest = json.loads((run / "manifest.json").read_text())
-        fallback_count = 0
+        fallback_count = manifest.get("manim_fallback_count", 0)
         for p in run.glob("render-*/*/report.json"):
             report = json.loads(p.read_text())
             if isinstance(report, list) and report[-1].get("fallback"):

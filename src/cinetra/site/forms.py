@@ -83,3 +83,27 @@ class ProjectForm(forms.Form):
     outro = forms.BooleanField(
         required=False, label="Add a closing title card", initial=True
     )
+
+
+class LessonForm(forms.Form):
+    title = forms.CharField(max_length=100, label="Video title")
+    subject = forms.CharField(max_length=300, label="What should this explain?",
+                              widget=forms.TextInput(attrs={"placeholder": "How black holes bend light"}))
+    script = forms.CharField(required=False, max_length=6000, label="Your script (optional)",
+                             widget=forms.Textarea(attrs={"rows": 8, "placeholder": "Paste your narration here, or leave this blank and we’ll draft one for you."}))
+    density = forms.ChoiceField(label="Explanation depth", choices=[
+        ("accessible", "Accessible · start with the basics"),
+        ("balanced", "Balanced · clear with useful detail"),
+        ("detailed", "Detailed · explain the mechanisms"),
+    ])
+    length = forms.ChoiceField(label="Target length", choices=[
+        ("short", "Short · about 1 minute"),
+        ("standard", "Standard · about 2–3 minutes"),
+        ("deep", "Deep dive · about 4–5 minutes"),
+    ])
+
+    def clean_script(self):
+        script = self.cleaned_data["script"].strip()
+        if script and not 20 <= len(script.split()) <= 800:
+            raise forms.ValidationError("Your script should be between 20 and 800 words.")
+        return script

@@ -7,12 +7,12 @@ document.querySelectorAll("[data-prompt]").forEach((button) =>
   }),
 );
 const title = document.querySelector("#id_title");
-if (title)
+const liveTitle = document.querySelector("#live-title");
+if (title && liveTitle)
   title.addEventListener(
     "input",
     () =>
-      (document.querySelector("#live-title").textContent =
-        title.value || "Your idea, in motion."),
+      (liveTitle.textContent = title.value || "Your idea, in motion."),
   );
 const theme = document.querySelector("#id_theme");
 if (theme)

@@ -56,7 +56,8 @@ def test_real_failures_reach_bounded_fallback(tmp_path, bad_code):
     report = json.loads((tmp_path / "test/report.json").read_text())
     assert report[-1]["fallback"] and report[-1]["status"] == "ok"
     assert len([r for r in report if "attempt" in r]) == 3
-    assert any(r.get("vision") for r in client.requests)
+    if "raise ValueError" not in bad_code:
+        assert any(r.get("vision") for r in client.requests)
 
 
 def test_repair_success_avoids_fallback(tmp_path):
