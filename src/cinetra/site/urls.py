@@ -6,6 +6,7 @@ from . import views
 urlpatterns = [
     path("", views.home, name="home"),
     path("demo.mp4", views.demo, name="demo"),
+    path("demo.vtt", views.demo_captions, name="demo_captions"),
     path("signup/", views.signup, name="signup"),
     path("signin/", views.SigninView.as_view(), name="signin"),
     path("signout/", auth.LogoutView.as_view(), name="signout"),
@@ -31,5 +32,6 @@ urlpatterns = [
     path("studio/<uuid:pk>/captions/", views.captions, name="captions"),
     path("studio/<uuid:pk>/captions.vtt", views.captions_vtt, name="captions_vtt"),
     path("studio/<uuid:pk>/manifest/", views.manifest, name="manifest"),
+    path("studio/<uuid:pk>/download/", views.download_bundle, name="download_bundle"),
     path("admin/", admin.site.urls),
 ]

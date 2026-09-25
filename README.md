@@ -2,11 +2,25 @@
 
 [GitHub repository](https://github.com/Mohamed-Yossri/cinetra) · [Live studio](https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai)
 
-A script-first educational video studio. Read [HANDOFF.md](HANDOFF.md) to continue development, [AGENTS.md](AGENTS.md) for repository instructions, and [the education architecture](docs/education-architecture.md) for the pipeline and next quality milestones.
+An idea-to-video studio with **fun explainer** and **educational** modes on the existing website. Both share audience, depth, length and voice controls and the same rendering pipeline. Tone and explanation depth shape AI-written scripts; an authored script keeps its wording in either mode. Read [HANDOFF.md](HANDOFF.md) to continue development, [AGENTS.md](AGENTS.md) for repository instructions, and [the quality review](docs/quality-review.md) for researched component choices and acceptance criteria.
+
+Code can be edited from a lightweight Windows checkout. Keep model files, inference, rendering and full tests on the existing Lightning machine with its NVIDIA L4. Kokoro currently runs there on CPU; no model is required on the user's Windows computer. English is supported; Arabic remains optional future work pending voice and layout validation.
+
+## Current workflow
+
+[Watch the narrated water-cycle demo](examples/cinetra-explainer-demo.mp4) · [Demo captions](examples/cinetra-explainer-demo.vtt). It demonstrates the three trusted layouts with simple labeled nodes and arrows.
+
+1. Enter an idea or an exact narration script. Choose fun/educational tone, audience, depth, length and an English voice.
+2. Review the script, visual routes, motion-layout labels, and available reference material. A bounded Wikipedia lookup attaches up to three excerpts; they are references to check, not a claim that every sentence is verified.
+3. Approve that exact version-2 plan once, including its narration, visual choices, labels and references. Retries retain its original hash and timestamp. A stale review page cannot approve a newer edit.
+4. Local Kokoro voice defines scene timing. Reviewed sequences, comparisons and cycles use trusted animated templates. Freeform diagrams use the capped Manim generator; images and cutouts use the existing licensed-media route.
+5. Download MP4 or a package containing video, captions, full image credits, factual references and a manifest recording what actually rendered. Keep the image credits with published copies.
+
+The original animation workflow and version-1 approvals remain compatible. No paid video adapter or new large model is installed.
 
 ## Website
 
-The main flow creates narrated educational videos from a topic or supplied script. Users choose explanation depth and target length, review/edit the exact narration and visual choices, then approve once. Finished lessons have voiceover, gentle image movement, diagrams, pop-up illustrations, instrumental background music, downloadable captions, image credits and an MP4. The older short animation workflow remains available at `/studio/new/` for existing projects. The app also includes email/password sign-up and sign-in, private projects, durable jobs, progress, retries, queued cancellation, deletion and password changes. It uses Django’s authentication/session/CSRF stack.
+Both video modes use `/studio/new/lesson/`. Target lengths are approximate drafting targets: about one minute, two to three minutes, or four to five minutes. Supplied narration is preserved, so its measured speaking time determines the final length. The older short animation workflow remains available at `/studio/new/` for existing projects. The app also includes email/password sign-up and sign-in, private projects, durable jobs, progress, retries, queued cancellation, deletion and password changes. It uses Django’s authentication/session/CSRF stack.
 
 ```bash
 cd /teamspace/studios/this_studio
@@ -15,7 +29,7 @@ scripts/start-app.sh
 
 Open port 8080 through Lightning’s Ports panel. The current studio endpoint is [Cinetra](https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai). Availability follows the studio’s running state. On a regular local machine visit `http://localhost:8080`; set `CINETRA_HTTPS=0` for HTTP. Do not launch a second app/worker if they are already running.
 
-The web server and render worker are separate processes sharing `data/cinetra.sqlite3`. Queue entries survive restarts. Interrupted renders are marked failed and can be retried. A worker lock prevents simultaneous workers on this local installation. Defaults: one active renderer, up to eight NIM attempts for selected Manim lesson diagrams, five render reservations/user/day, twenty/studio/day, and at most three rendering attempts of one approved project. The quota ledger survives project deletion.
+The web server and render worker are separate processes sharing `data/cinetra.sqlite3`. Queue entries survive restarts. Interrupted renders are marked failed and can be retried. A worker lock prevents simultaneous workers on this installation. Defaults: one active renderer, up to eight NIM attempts for selected Manim diagrams, five render reservations/user/day, twenty/studio/day, and at most three rendering attempts of one approved project. A separate planning ledger allows five AI drafts/user/day and twenty/studio/day, each with at most three attempts. Both ledgers survive project deletion; failed planning consumes its reservation. Authored scripts can still use local planning after the planning allowance is exhausted.
 
 All web data is private to its account. Credentials, session state, generated files and logs live under ignored `data/`; nothing there should be pushed. Email verification and emailed password-reset links are not configured. Account password changes work; an administrator can use Django’s `changepassword` command for recovery.
 
@@ -28,7 +42,7 @@ See [reuse research](docs/reuse-research.md) for the existing projects and compo
 
 ## Educational pipeline
 
-An authored script is preserved. For a topic-only request, NIM drafts a script. A second bounded planning request proposes a subject-appropriate palette, music mood and visual route per spoken beat. The review page displays those choices before approval; the approval hash covers the complete plan. After approval, Kokoro ONNX synthesizes each beat on CPU, so actual audio lengths drive the visual timing. Selected diagrams use the isolated Manim generator and repair loop; other beats use FFmpeg/Pillow cards, gentle Ken Burns motion, openly licensed Wikimedia Commons images when available, and transparent pop-up objects from licensed PNGs or local illustrations. If an image cannot be sourced, the local artwork still renders. Procedural instrumental music is mixed quietly beneath normalized narration. SRT and VTT captions are generated from beat and sentence timing, and a manifest records image sources and fallback counts.
+Authored wording and its order are preserved; whitespace is normalized when splitting beats. For an idea-only request, NIM drafts narration using the selected tone/depth and available reference excerpts. A second bounded request proposes a palette, music mood, visual route, source associations and reviewed labels. Sequences, comparisons and cycles render from trusted Manim templates without additional API calls. At most two freeform diagrams use the isolated generator and repair loop. Other beats use clean cards, licensed Wikimedia images with movement confined to the image area, and transparent pop-up objects. Failed diagrams become neutral explanatory cards instead of invented mechanisms. The manifest records the actual renderer, timing, fallback reason and references for each beat.
 
 Install the Kokoro model files on a fresh machine before rendering lessons:
 
@@ -36,13 +50,20 @@ Install the Kokoro model files on a fresh machine before rendering lessons:
 scripts/setup-education.sh
 ```
 
-Model files stay in ignored `data/models/`. The setup script verifies the voice model after download. Educational rendering is English-only for now. Captions within a beat use word-proportional timing, so they are approximate; voice and visual beat boundaries use measured audio durations. The generated music is a local procedural instrumental bed, not a downloaded song or a claimed music-model output. Arbitrary AI-generated object cutouts are a planned enhancement.
+Model files stay in ignored `data/models/` on Lightning. English voice choices are Heart, Bella and Michael. Measured narration determines frame-quantized visual durations; measured encoded clip durations determine the joined timeline. Kokoro phoneme timing is used for phrase captions only when the full phoneme mapping matches exactly. Otherwise timing is explicitly marked `estimated_text_proportion` in the manifest. This is not independent word-level forced alignment. Audio checks reject non-finite, silent or clipped narration. Background music remains a locally generated procedural instrumental bed; arbitrary generated image cutouts and learned music models are optional future experiments.
+
+To reproduce the included educational motion benchmark on Lightning without network or AI calls, review the printed plan, then run with `--approve` and a fresh output directory. The [quality review](docs/quality-review.md#executed-render-evidence) records the measured output and its limits.
+
+```bash
+.venv/bin/python scripts/render-benchmark.py --output data/benchmark
+.venv/bin/python scripts/render-benchmark.py --output data/benchmark --approve
+```
 
 ## Rendering engine
 
-[Watch the generated nine-second demo](examples/cinetra-demo.mp4).
+[Watch the original nine-second animation demo](examples/cinetra-demo.mp4).
 
-A working Phase 0–1 local video compiler: prompt → Manim code → isolated render → validation → bounded repair → template fallback. Revideo supplies a second deterministic motion template. FFmpeg normalizes and joins the clips. There are no metered video providers or Remotion dependencies.
+The original animation compiler remains available: prompt → Manim code → isolated render → validation → bounded repair → template fallback. Revideo supplies a second deterministic motion template. FFmpeg normalizes and joins the clips. There are no metered video providers or Remotion dependencies.
 
 ## Use on this Lightning machine
 
@@ -84,9 +105,9 @@ Eight HTTP attempts per job by default (`render --max-calls 8`), including faile
 
 - Strict Pydantic scene/style contracts and the shared `render(scene_spec, style) -> Path` protocol.
 - Per-attempt source, logs, three sampled frames, bounds findings, and per-scene reports. A report marks any fallback explicitly.
-- Three generated render attempts maximum, then one known-good title template. LLM/network errors also lead toward the fallback. A fallback failure fails the job.
+- By default, up to three generated Manim attempts, then a known-good title template for legacy scenes. Lessons use explanatory cards when their generated diagram cannot be used. LLM/network errors also lead toward these bounded fallbacks.
 - A blank-frame heuristic at 20%, 50%, and 80%; object bounds checked during animation and at completion; duration, dimensions and FPS checks. Vision receives error context and a sampled image when a render exists. These are engineering checks, not a proof of semantic correctness or exhaustive visual QA.
-- Generated code runs under Linux bubblewrap with no network, no credentials, read-only Python/system libraries and only its own attempt directory writable, plus CPU/memory/file-size limits and a wall timeout. It fails closed if isolation cannot start. Use stronger container/cgroup isolation before exposing arbitrary prompts as a public multi-tenant service.
+- Generated code runs under Linux bubblewrap with no network, no credentials, read-only Python/system libraries and only its sandbox subdirectory writable, plus CPU/memory/file-size limits and a wall timeout. Parent logs and normalized outputs stay outside that directory. Artifact extraction rejects symlinks and oversized files; raw media probing and normalization use a fresh sandbox. The Manim path fails closed if isolation cannot start. Aggregate container/cgroup quotas remain necessary before public multi-tenant use.
 - Resolution, FPS, aspect ratio, background and encoded output format are normalized. Fonts/palette are provided to generation and template defaults; generated code can still choose nonconforming styling. Font/color compliance is not yet a comprehensive validator.
 - H.264/yuv420p output with 48kHz stereo AAC. Educational lessons include narration and music; legacy short animations are still silent. Audio and semantic QA should be reviewed by a person before publishing.
 
@@ -103,7 +124,7 @@ Tests exercise real Manim/FFmpeg and Kokoro renders, compile/blank/clipped failu
 
 ## Scope and research
 
-The website now has a limited script-first lesson planner and visual router. It is not yet a factual research engine: topic-only scripts need human fact review, and Wikimedia images may be illustrative rather than evidence for a claim. The legacy CLI still wraps short animations. No paid video aggregator, Remotion, or local photorealistic image generation is used. Initial hosting is this Lightning studio.
+The website has a script-first planner, three trusted motion layouts and bounded reference lookup. Reference excerpts and model-proposed associations require human fact review; Wikimedia images may be illustrative rather than evidence for a claim. Image selection still occurs during rendering, so pre-approval asset previews and selection remain future work. The legacy CLI still wraps short animations. No paid video aggregator, Remotion, or photorealistic image generation is used. Hosting remains the existing Lightning studio.
 
 Source patterns inspected before implementation:
 

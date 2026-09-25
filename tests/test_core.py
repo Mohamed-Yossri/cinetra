@@ -178,3 +178,84 @@ def test_explicit_template_is_not_reported_as_repair_fallback(tmp_path):
     report = json.loads((tmp_path / "test/report.json").read_text())
     assert report[-1]["template"] is True
     assert report[-1]["fallback"] is False
+
+
+def test_generated_symlinks_cannot_redirect_parent_writes(tmp_path):
+    victim = tmp_path / "host-file.txt"
+    victim.write_text("private host data")
+    code = (
+        "import pathlib\n"
+        f"pathlib.Path('/work/render.log').symlink_to({str(victim)!r})\n"
+        f"pathlib.Path('/work/clip.mp4').symlink_to({str(victim)!r})\n"
+    ) + fallback(SCENE, STYLE)
+    output = ManimRenderer(tmp_path / "renders", FakeClient(code), attempts=1).render(SCENE, STYLE)
+    assert output.exists()
+    assert victim.read_text() == "private host data"
+    assert (tmp_path / "renders/test/attempt-1/sandbox/render.log").is_symlink()
+    report = json.loads((tmp_path / "renders/test/report.json").read_text())
+    assert report[-1]["status"] == "ok" and not report[-1]["fallback"]
+
+
+@pytest.mark.parametrize("ancestor", [False, True])
+def test_sandbox_artifact_copy_rejects_symlinks(tmp_path, ancestor):
+    from cinetra.media import copy_sandbox_file
+
+    root = tmp_path / "sandbox"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "clip.mp4").write_bytes(b"private data")
+    if ancestor:
+        (root / "media").symlink_to(outside, target_is_directory=True)
+        source = root / "media/clip.mp4"
+    else:
+        source = root / "clip.mp4"
+        source.symlink_to(outside / "clip.mp4")
+    destination = tmp_path / "copied.mp4"
+    with pytest.raises(RuntimeError, match="unsafe|regular"):
+        copy_sandbox_file(source, root, destination, limit=1024)
+    assert not destination.exists()
+
+
+def test_sandbox_artifact_copy_rejects_oversized_files(tmp_path):
+    from cinetra.media import copy_sandbox_file
+
+    root = tmp_path / "sandbox"
+    root.mkdir()
+    source = root / "clip.mp4"
+    source.write_bytes(b"x" * 33)
+    with pytest.raises(RuntimeError, match="bounded regular"):
+        copy_sandbox_file(source, root, tmp_path / "copied.mp4", limit=32)
+
+
+def test_generated_media_cannot_be_a_host_file_playlist(tmp_path):
+    from cinetra.media import probe
+
+    # It must be rejected as a non-MP4 before any demuxer can follow a file or
+    # URL reference. Inspection itself has a fresh no-network/filesystem jail.
+    source = tmp_path / "raw.mp4"
+    source.write_text("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nfile:///etc/passwd\n#EXT-X-ENDLIST\n")
+    with pytest.raises(RuntimeError, match="moov atom|Invalid data"):
+        probe(source, isolated=True)
+
+
+def test_render_process_cannot_consume_parent_shell_input():
+    import sys
+    from cinetra.process import run_captured
+
+    result = run_captured([sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"], timeout=2)
+    assert result.returncode == 0 and result.stdout.strip() == "''"
+
+
+def test_run_captured_bounds_untrusted_stdout(tmp_path):
+    import os
+    import sys
+    from cinetra.process import run_logged
+
+    log = tmp_path / "render.log"
+    with pytest.raises(RuntimeError, match="output exceeded"):
+        run_logged(
+            [sys.executable, "-c", "import sys; sys.stdout.write('x' * 2000000)"],
+            cwd=tmp_path, env={"PATH": os.environ["PATH"]}, log=log, timeout=5,
+        )
+    assert log.stat().st_size < 1024

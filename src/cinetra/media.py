@@ -1,21 +1,117 @@
 import json
-import subprocess
+import os
+import shutil
+import stat
+import sys
+import tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image
 from .contracts import StyleContract
+from .process import run_captured
 
 
 def run(args, timeout=180):
-    p = subprocess.run(
-        [str(a) for a in args], capture_output=True, text=True, timeout=timeout
-    )
+    p = run_captured(args, timeout=timeout)
     if p.returncode:
         raise RuntimeError(p.stderr[-6000:] or p.stdout[-6000:])
     return p.stdout
 
 
-def probe(path):
+def copy_sandbox_file(source: Path, root: Path, destination: Path, *, limit: int):
+    """Copy a bounded regular artifact after its sandbox has exited.
+
+    Never follow a symlink (including an ancestor) left by generated code into
+    the host filesystem. The destination must be in a trusted parent directory
+    that was not mounted writable for the producer.
+    """
+    relative = source.relative_to(root)
+    if not relative.parts or ".." in relative.parts or not stat.S_ISDIR(root.lstat().st_mode):
+        raise RuntimeError("Sandbox artifact is outside its trusted root")
+    current = root
+    for part in relative.parts[:-1]:
+        current = current / part
+        if not stat.S_ISDIR(current.lstat().st_mode):
+            raise RuntimeError("Sandbox artifact has an unsafe parent directory")
+    metadata = source.lstat()
+    if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > limit:
+        raise RuntimeError("Sandbox artifact must be a bounded regular file")
+    descriptor = os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(descriptor, "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode) or opened.st_size > limit:
+            raise RuntimeError("Sandbox artifact must be a bounded regular file")
+        with destination.open("xb") as output:
+            remaining = limit
+            while chunk := stream.read(min(1024 * 1024, remaining + 1)):
+                remaining -= len(chunk)
+                if remaining < 0:
+                    raise RuntimeError("Sandbox artifact exceeded its size limit")
+                output.write(chunk)
+    return destination
+
+
+def _isolated_media(args, source: Path, destination: Path | None = None):
+    """Decode generated media in a fresh sandbox, without host file/network access."""
+    executable = shutil.which(str(args[0]))
+    if executable is None:
+        raise RuntimeError(f"Missing media executable: {args[0]}")
+    source = source.absolute()
+    if not stat.S_ISREG(source.lstat().st_mode):
+        raise RuntimeError("Media input must be a regular file")
+    interpreter = Path(sys.executable).resolve()
+    # This process is separate from generated Python: it cannot change these
+    # resource limits, the input mount, or the trusted output directory.
+    launcher = (
+        "import os,resource,sys;"
+        "resource.setrlimit(resource.RLIMIT_CPU,(120,120));"
+        "resource.setrlimit(resource.RLIMIT_AS,(4*1024**3,4*1024**3));"
+        "resource.setrlimit(resource.RLIMIT_FSIZE,(512*1024**2,512*1024**2));"
+        "os.execv(sys.argv[1],sys.argv[1:])"
+    )
+    with tempfile.TemporaryDirectory(prefix=".media-", dir=source.parent) as temporary:
+        output_dir = Path(temporary)
+        command = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv"]
+        runtime_paths = dict.fromkeys([
+            "/usr", "/lib", "/lib64", "/etc/ld.so.cache",
+            str(Path(sys.base_prefix).resolve()), str(interpreter.parent.parent),
+        ])
+        # Debian/Ubuntu BLAS and LAPACK sonames point through two alternatives
+        # entries under /etc. Bind just those library aliases, never all /etc.
+        for pattern in ("libblas.so.3-*", "liblapack.so.3-*"):
+            for alias in Path("/etc/alternatives").glob(pattern):
+                if alias.is_file():
+                    runtime_paths[str(alias)] = None
+        for path in runtime_paths:
+            if Path(path).exists():
+                command.extend(["--ro-bind", path, path])
+        command.extend([
+            "--ro-bind", executable, executable,
+            "--ro-bind", str(source), "/input.mp4",
+            "--bind", str(output_dir), "/output",
+            "--dev", "/dev", "--tmpfs", "/tmp", "--chdir", "/output",
+            "--setenv", "PATH", "/usr/bin:/bin",
+            "--setenv", "LANG", "C.UTF-8",
+            "--setenv", "OPENBLAS_NUM_THREADS", "1",
+            str(interpreter), "-I", "-S", "-c", launcher, executable,
+            *[str(arg) for arg in args[1:]],
+        ])
+        result = run_captured(command, timeout=180, env={"PATH": "/usr/bin:/bin"})
+        if result.returncode:
+            raise RuntimeError(result.stderr[-6000:] or "Isolated media inspection failed")
+        if destination is not None:
+            copy_sandbox_file(
+                output_dir / "result.mp4", output_dir, destination, limit=512 * 1024**2,
+            )
+        return result.stdout
+
+
+def probe(path, *, isolated=False):
+    if isolated:
+        return json.loads(_isolated_media([
+            "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", "mov",
+            "-show_streams", "-show_format", "-of", "json", "/input.mp4",
+        ], Path(path)))
     return json.loads(
         run(
             [
@@ -32,15 +128,15 @@ def probe(path):
     )
 
 
-def normalize(source, destination, style, duration):
-    run(
-        [
+def normalize(source, destination, style, duration, *, isolated=False):
+    args = [
             "ffmpeg",
             "-y",
             "-v",
             "error",
+            *(["-protocol_whitelist", "file", "-f", "mov"] if isolated else []),
             "-i",
-            source,
+            "/input.mp4" if isolated else source,
             "-f",
             "lavfi",
             "-i",
@@ -63,9 +159,12 @@ def normalize(source, destination, style, duration):
             "48000",
             "-movflags",
             "+faststart",
-            destination,
+            "/output/result.mp4" if isolated else destination,
         ]
-    )
+    if isolated:
+        _isolated_media(args, Path(source), Path(destination))
+    else:
+        run(args)
     return destination
 
 

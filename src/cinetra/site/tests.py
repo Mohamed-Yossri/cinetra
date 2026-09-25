@@ -1,14 +1,18 @@
 import tempfile
+import io
+import json
+import zipfile
 from unittest.mock import patch
 from pathlib import Path
 from django.test import TestCase, Client, override_settings
 from django.contrib.auth.models import User
+from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
 from cinetra.cli import digest
 from cinetra.contracts import Storyboard
 from cinetra.education import LessonPlan
-from .models import VideoJob
+from .models import VideoJob, PlanningReservation, RenderReservation
 from .services import make_board, execute_job
 
 DATA = {
@@ -38,6 +42,9 @@ class StudioTests(TestCase):
         self.override.enable()
         self.addCleanup(self.override.disable)
         self.addCleanup(self.tmp.cleanup)
+        source_lookup_patch = patch("cinetra.site.views.lookup_sources", return_value=())
+        self.source_lookup = source_lookup_patch.start()
+        self.addCleanup(source_lookup_patch.stop)
         self.user = User.objects.create_user(
             "alice@example.com", password="correct horse battery 123"
         )
@@ -51,6 +58,129 @@ class StudioTests(TestCase):
             title="Test",
             storyboard=make_board(DATA).model_dump(mode="json"),
         )
+
+    def approve(self, job):
+        job.refresh_from_db()
+        contract = LessonPlan if job.storyboard.get("kind") == "education" else Storyboard
+        return self.client.post(reverse("approve", args=[job.pk]), {
+            "review_hash": digest(contract.model_validate(job.storyboard)),
+        })
+
+    def test_approval_requires_the_version_that_was_reviewed(self):
+        self.client.force_login(self.user)
+        job = self.project()
+        reviewed_hash = digest(Storyboard.model_validate(job.storyboard))
+        self.client.post(reverse("edit_scene", args=[job.pk, 0]), {
+            "title": "A revised scene", "prompt": "A square moves across the screen",
+        })
+        self.client.post(reverse("approve", args=[job.pk]), {"review_hash": reviewed_hash})
+        job.refresh_from_db()
+        self.assertEqual(job.status, "draft")
+        self.assertEqual(RenderReservation.objects.count(), 0)
+        self.approve(job)
+        job.refresh_from_db()
+        self.assertEqual(job.status, "queued")
+
+    def test_retry_keeps_original_approval_and_rejects_changed_storyboard(self):
+        self.client.force_login(self.user)
+        job = self.project()
+        self.approve(job)
+        job.refresh_from_db()
+        original_hash, original_time = job.approval_hash, job.approved_at
+        self.client.post(reverse("cancel", args=[job.pk]))
+        self.approve(job)
+        job.refresh_from_db()
+        self.assertEqual((job.approval_hash, job.approved_at), (original_hash, original_time))
+        self.client.post(reverse("cancel", args=[job.pk]))
+        job.refresh_from_db()
+        job.storyboard["scenes"][0]["title"] = "Changed after approval"
+        job.save(update_fields=["storyboard"])
+        self.approve(job)
+        job.refresh_from_db()
+        self.assertEqual(job.status, "cancelled")
+        self.assertEqual((job.approval_hash, job.approved_at), (original_hash, original_time))
+        self.assertEqual(RenderReservation.objects.count(), 2)
+
+    @override_settings(USER_PLANNING_DAILY_LIMIT=1)
+    def test_planning_allowance_survives_deleted_drafts_and_uses_local_script_fallback(self):
+        self.client.force_login(self.user)
+        data = {
+            "title": "The Moon's path", "subject": "orbits",
+            "script": "Gravity pulls the Moon inward while its motion carries it forward. These two effects curve its path around Earth instead of letting it travel away in a straight line.",
+            "density": "accessible", "length": "short",
+        }
+        with patch("cinetra.site.views.NIMClient") as client_type:
+            client_type.return_value.complete.side_effect = RuntimeError("Planner unavailable")
+            self.assertEqual(self.client.post(reverse("lesson_create"), data).status_code, 302)
+            first = VideoJob.objects.get()
+            self.client.post(reverse("delete", args=[first.pk]))
+            self.assertEqual(self.client.post(reverse("lesson_create"), data).status_code, 302)
+            self.assertEqual(client_type.return_value.complete.call_count, 1)
+            self.assertEqual(PlanningReservation.objects.count(), 1)
+            self.assertEqual(VideoJob.objects.count(), 1)
+            response = self.client.post(reverse("lesson_create"), {**data, "script": ""})
+            self.assertContains(response, "AI planning allowance is used")
+            self.assertEqual(client_type.return_value.complete.call_count, 1)
+
+    @override_settings(WEB_PLANNING_DAILY_LIMIT=1)
+    def test_failed_planning_reserves_studio_allowance_before_request(self):
+        data = {"title": "The Moon", "subject": "orbits", "script": "", "density": "accessible", "length": "short"}
+        self.client.force_login(self.user)
+        with patch("cinetra.site.views.NIMClient") as client_type:
+            client_type.return_value.complete.side_effect = RuntimeError("Planner unavailable")
+            self.client.post(reverse("lesson_create"), data)
+            self.assertEqual(PlanningReservation.objects.count(), 1)
+            self.assertEqual(VideoJob.objects.count(), 0)
+            self.client.force_login(self.other)
+            response = self.client.post(reverse("lesson_create"), data)
+            self.assertContains(response, "AI planning allowance is used")
+            self.assertEqual(client_type.return_value.complete.call_count, 1)
+
+    def test_authored_script_without_ai_does_not_reserve_planning_credit(self):
+        self.client.force_login(self.user)
+        with patch("cinetra.site.views.NIMClient", side_effect=RuntimeError("No key")):
+            self.client.post(reverse("lesson_create"), {
+                "title": "The Moon", "subject": "orbits", "density": "accessible", "length": "short",
+                "script": "Gravity pulls the Moon inward while its motion carries it forward. These two effects curve its path around Earth instead of letting it travel away in a straight line.",
+            })
+        self.assertEqual(PlanningReservation.objects.count(), 0)
+        self.assertEqual(VideoJob.objects.count(), 1)
+
+    def test_worker_queues_retry_after_previously_queued_project(self):
+        self.client.force_login(self.user)
+        first, second = self.project(), self.project()
+        self.approve(first)
+        self.client.post(reverse("cancel", args=[first.pk]))
+        self.approve(second)
+        self.approve(first)
+        with patch("cinetra.site.management.commands.render_worker.execute_job") as execute:
+            call_command("render_worker", once=True)
+        self.assertEqual(execute.call_args.args[0].pk, second.pk)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.status, "queued")
+        self.assertEqual(second.attempts, 1)
+
+    def test_third_diagram_can_be_edited_without_exceeding_manim_limit(self):
+        self.client.force_login(self.user)
+        plan = LessonPlan(
+            title="A lesson", subject="Orbits", density="balanced", length="short",
+            style=make_board(DATA).style, theme_name="Space lesson",
+            beats=tuple({
+                "id": f"beat-{index + 1:02d}", "heading": f"Diagram {index + 1}",
+                "narration": "Gravity and forward motion together determine how objects move through space.",
+                "visual": "diagram", "visual_prompt": "Show a circular orbit",
+                "renderer": "manim" if index < 2 else "ffmpeg",
+            } for index in range(3)),
+        )
+        job = VideoJob.objects.create(user=self.user, title=plan.title, storyboard=plan.model_dump(mode="json"))
+        self.client.post(reverse("edit_beat", args=[job.pk, 2]), {
+            **job.storyboard["beats"][2], "heading": "Edited local diagram",
+        })
+        job.refresh_from_db()
+        self.assertEqual(job.storyboard["beats"][2]["heading"], "Edited local diagram")
+        self.assertEqual(job.storyboard["beats"][2]["renderer"], "ffmpeg")
+        self.assertEqual(self.client.post(reverse("edit_scene", args=[job.pk, 0])).status_code, 409)
 
     def test_lesson_script_review_edit_approval_and_owner_checks(self):
         script = ("Why does the Moon orbit Earth? Gravity pulls it inward while its motion carries it forward. "
@@ -74,7 +204,7 @@ class StudioTests(TestCase):
         })
         job.refresh_from_db()
         self.assertEqual(job.storyboard["beats"][0]["visual"], "cutout")
-        self.client.post(reverse("approve", args=[job.pk]))
+        self.approve(job)
         job.refresh_from_db()
         self.assertEqual(job.status, "queued")
         self.assertEqual(job.approval_hash, digest(LessonPlan.model_validate(job.storyboard)))
@@ -82,6 +212,178 @@ class StudioTests(TestCase):
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(reverse("manifest", args=[job.pk])).status_code, 404)
         self.assertEqual(self.client.get(reverse("captions", args=[job.pk])).status_code, 404)
+
+    def test_fun_direction_voice_and_references_appear_before_approval(self):
+        self.client.force_login(self.user)
+        source = {
+            "id": "source-01", "title": "<script>Orbit reference</script>",
+            "url": "https://en.wikipedia.org/wiki/Orbit",
+            "excerpt": "Gravity and motion determine the path of an orbiting object.",
+        }
+        self.source_lookup.return_value = (source,)
+        with patch("cinetra.site.views.NIMClient", return_value=None):
+            response = self.client.post(reverse("lesson_create"), {
+                "title": "The Moon's wild ride", "subject": "orbits", "mode": "fun",
+                "audience": "advanced", "density": "detailed", "voice": "am_michael", "length": "short",
+                "script": "Gravity pulls the Moon inward while its motion carries it forward. These two effects curve its path around Earth instead of letting it travel away in a straight line.",
+            })
+        self.assertEqual(response.status_code, 302)
+        job = VideoJob.objects.get()
+        self.assertEqual(job.storyboard["mode"], "fun")
+        self.assertEqual(job.storyboard["audience"], "advanced")
+        self.assertEqual(job.storyboard["density"], "detailed")
+        self.assertEqual(job.storyboard["voice"], "am_michael")
+        self.assertEqual(job.storyboard["sources"][0]["id"], "source-01")
+        review = self.client.get(reverse("job", args=[job.pk]))
+        self.assertContains(review, "Fun explainer")
+        self.assertContains(review, "Michael")
+        self.assertContains(review, "&lt;script&gt;Orbit reference&lt;/script&gt;")
+        self.assertNotContains(review, "<script>Orbit reference</script>")
+        self.assertNotContains(review, "Manim renderer")
+        self.assertContains(review, "does not verify every sentence")
+
+    def test_educational_controls_and_legacy_form_defaults(self):
+        self.client.force_login(self.user)
+        data = {
+            "title": "How orbits work", "subject": "orbits", "length": "short", "density": "detailed",
+            "script": "Gravity pulls the Moon inward while its motion carries it forward. These two effects curve its path around Earth instead of letting it travel away in a straight line.",
+        }
+        with patch("cinetra.site.views.NIMClient", return_value=None):
+            self.client.post(reverse("lesson_create"), data)
+            self.client.post(reverse("lesson_create"), {**data, "mode": "educational", "audience": "students", "voice": "af_bella"})
+        legacy, selected = VideoJob.objects.order_by("created_at")
+        self.assertEqual((legacy.storyboard["mode"], legacy.storyboard["audience"], legacy.storyboard["voice"]), ("educational", "general", "af_heart"))
+        self.assertEqual((selected.storyboard["audience"], selected.storyboard["density"], selected.storyboard["voice"]), ("students", "detailed", "af_bella"))
+
+    def test_visual_layout_labels_are_reviewed_and_bound_to_approval(self):
+        self.client.force_login(self.user)
+        with patch("cinetra.site.views.NIMClient", return_value=None):
+            self.client.post(reverse("lesson_create"), {
+                "title": "How orbits work", "subject": "orbits", "length": "short", "density": "balanced",
+                "script": "Gravity pulls the Moon inward while its motion carries it forward. These two effects curve its path around Earth instead of letting it travel away in a straight line.",
+            })
+        job = VideoJob.objects.get()
+        beat = job.storyboard["beats"][0]
+        self.client.post(reverse("edit_beat", args=[job.pk, 0]), {
+            **beat, "visual": "image", "layout": "sequence", "labels": "Gravity\nForward motion\nCurved path",
+        })
+        job.refresh_from_db()
+        self.assertEqual(job.storyboard["beats"][0]["layout"], "sequence")
+        self.assertEqual(job.storyboard["beats"][0]["labels"], ["Gravity", "Forward motion", "Curved path"])
+        self.assertEqual(job.storyboard["beats"][0]["renderer"], "ffmpeg")
+        self.assertEqual(job.storyboard["beats"][0]["visual"], "diagram")
+        review = self.client.get(reverse("job", args=[job.pk]))
+        self.assertContains(review, "Visual structure:</b> Sequence")
+        self.assertContains(review, "Curved path")
+        original_plan = job.storyboard
+        self.client.post(reverse("edit_beat", args=[job.pk, 0]), {
+            **beat, "layout": "cycle", "labels": "Only one",
+        })
+        job.refresh_from_db()
+        self.assertEqual(job.storyboard, original_plan)
+        self.client.post(reverse("edit_beat", args=[job.pk, 0]), {
+            **beat, "layout": "summary", "labels": "A label that would disappear",
+        })
+        job.refresh_from_db()
+        self.assertEqual(job.storyboard, original_plan)
+        self.approve(job)
+        job.refresh_from_db()
+        self.assertEqual(job.approval_hash, digest(LessonPlan.model_validate(job.storyboard)))
+        self.assertEqual(self.client.post(reverse("edit_beat", args=[job.pk, 0]), {
+            **beat, "layout": "comparison", "labels": "Before\nAfter",
+        }).status_code, 409)
+
+    def test_dashboard_pagination_exposes_older_projects(self):
+        self.client.force_login(self.user)
+        board = make_board(DATA).model_dump(mode="json")
+        VideoJob.objects.bulk_create([VideoJob(user=self.user, title=f"Project {i:02d}", storyboard=board) for i in range(61)])
+        first = self.client.get(reverse("dashboard"))
+        self.assertEqual(len(first.context["jobs"]), 24)
+        self.assertEqual(first.context["page"].paginator.num_pages, 3)
+        last = self.client.get(reverse("dashboard"), {"page": 3})
+        self.assertEqual(len(last.context["jobs"]), 13)
+        self.assertContains(last, "Project 00")
+
+    def test_admin_cannot_bypass_job_lifecycle(self):
+        self.user.is_staff = True
+        self.user.is_superuser = True
+        self.user.save()
+        self.client.force_login(self.user)
+        job = self.project()
+        change_url = reverse("admin:studio_videojob_change", args=[job.pk])
+        self.assertEqual(self.client.get(change_url).status_code, 200)
+        self.assertEqual(self.client.post(change_url, {
+            "status": "queued", "attempts": 0, "user": self.other.pk,
+        }).status_code, 403)
+        self.assertEqual(self.client.post(reverse("admin:studio_videojob_add"), {}).status_code, 403)
+        self.assertEqual(self.client.post(reverse("admin:studio_videojob_delete", args=[job.pk]), {"post": "yes"}).status_code, 403)
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.user_id, job.approval_hash), ("draft", self.user.pk, ""))
+        self.assertEqual(RenderReservation.objects.count(), 0)
+
+    def test_public_showcase_serves_current_narrated_example_and_captions(self):
+        showcase_root = Path(self.tmp.name) / "showcase"
+        examples = showcase_root / "examples"
+        examples.mkdir(parents=True)
+        (examples / "cinetra-explainer-demo.mp4").write_bytes(b"current narrated example")
+        (examples / "cinetra-explainer-demo.vtt").write_text("WEBVTT\n\n", encoding="utf-8")
+        (examples / "cinetra-demo.mp4").write_bytes(b"legacy silent example")
+        with override_settings(BASE_DIR=showcase_root):
+            video = self.client.get(reverse("demo"))
+            captions = self.client.get(reverse("demo_captions"))
+            try:
+                self.assertEqual(b"".join(video.streaming_content), b"current narrated example")
+                self.assertEqual(b"".join(captions.streaming_content), b"WEBVTT\n\n")
+            finally:
+                video.close()
+                captions.close()
+            (examples / "cinetra-explainer-demo.vtt").unlink()
+            self.assertEqual(self.client.get(reverse("demo_captions")).status_code, 404)
+        home = self.client.get(reverse("home"))
+        self.assertContains(home, "40-second water-cycle example")
+        self.assertContains(home, 'src="/demo.vtt"')
+        self.assertNotContains(home, "9-second renderer demo")
+
+    def test_complete_job_displays_measured_duration(self):
+        self.client.force_login(self.user)
+        job = self.project()
+        job.status = "complete"
+        job.attempts = 1
+        job.save()
+        run = Path(self.tmp.name) / "web_jobs" / str(job.pk) / "run-1"
+        run.mkdir(parents=True)
+        (run / "manifest.json").write_text(json.dumps({"output": {"format": {"duration": "12.34"}}}))
+        reloaded = VideoJob.objects.get(pk=job.pk)
+        self.assertEqual(reloaded.total_duration, 12.34)
+        self.assertContains(self.client.get(reverse("dashboard")), "12s")
+
+    def test_download_bundle_is_private_complete_and_contains_only_known_files(self):
+        self.client.force_login(self.user)
+        job = self.project()
+        root = Path(self.tmp.name) / "web_jobs" / str(job.pk)
+        run = root / "run-1"
+        run.mkdir(parents=True)
+        (root / "output.mp4").write_bytes(b"small test video")
+        (run / "credits.txt").write_text("Image credit")
+        (run / "references.txt").write_text("Reference material")
+        (run / "captions.srt").write_text("Caption")
+        (run / "private-render.log").write_text("Do not export")
+        url = reverse("download_bundle", args=[job.pk])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        job.status, job.attempts = "complete", 1
+        job.save()
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.user)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+        try:
+            with zipfile.ZipFile(io.BytesIO(b"".join(response.streaming_content))) as bundle:
+                self.assertEqual(set(bundle.namelist()), {"video.mp4", "captions.srt", "credits.txt", "references.txt"})
+                self.assertEqual(bundle.read("video.mp4"), b"small test video")
+        finally:
+            response.close()
 
     def test_signup_signin_logout_and_password_hash(self):
         response = self.client.post(
@@ -149,7 +451,7 @@ class StudioTests(TestCase):
             reverse("edit_scene", args=[job.pk, 0]),
             {"title": "Changed", "prompt": "A moving square"},
         )
-        self.client.post(reverse("approve", args=[job.pk]))
+        self.approve(job)
         job.refresh_from_db()
         self.assertEqual(job.status, "queued")
         self.assertEqual(
@@ -162,13 +464,13 @@ class StudioTests(TestCase):
             409,
         )
         self.assertEqual(
-            self.client.post(reverse("approve", args=[job.pk])).status_code, 409
+            self.approve(job).status_code, 409
         )
 
     def test_cancel_and_delete(self):
         self.client.force_login(self.user)
         job = self.project()
-        self.client.post(reverse("approve", args=[job.pk]))
+        self.approve(job)
         self.client.post(reverse("cancel", args=[job.pk]))
         job.refresh_from_db()
         self.assertEqual(job.status, "cancelled")
@@ -179,15 +481,15 @@ class StudioTests(TestCase):
     def test_daily_budget_and_render_attempt_cap(self):
         self.client.force_login(self.user)
         first = self.project()
-        self.client.post(reverse("approve", args=[first.pk]))
+        self.approve(first)
         other = self.project()
-        self.client.post(reverse("approve", args=[other.pk]))
+        self.approve(other)
         other.refresh_from_db()
         self.assertEqual(other.status, "draft")
         first.status = "failed"
         first.attempts = 3
         first.save()
-        self.client.post(reverse("approve", args=[first.pk]))
+        self.approve(first)
         first.refresh_from_db()
         self.assertEqual(first.status, "failed")
 
@@ -234,11 +536,11 @@ class StudioTests(TestCase):
     def test_deleting_project_does_not_reset_daily_allowance(self):
         self.client.force_login(self.user)
         first = self.project()
-        self.client.post(reverse("approve", args=[first.pk]))
+        self.approve(first)
         self.client.post(reverse("cancel", args=[first.pk]))
         self.client.post(reverse("delete", args=[first.pk]))
         second = self.project()
-        self.client.post(reverse("approve", args=[second.pk]))
+        self.approve(second)
         second.refresh_from_db()
         self.assertEqual(second.status, "draft")
 

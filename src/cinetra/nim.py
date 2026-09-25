@@ -18,10 +18,13 @@ class ModelLimiter:
         self.lock = threading.Lock()
         self.next = 0.0
 
-    def acquire(self):
+    def acquire(self, deadline=None):
         with self.lock:
             now = time.monotonic()
-            time.sleep(max(0, self.next - now))
+            delay = max(0, self.next - now)
+            if deadline is not None and now + delay >= deadline:
+                raise RuntimeError("Planning time budget exhausted")
+            time.sleep(delay)
             self.next = time.monotonic() + self.interval
 
 
@@ -30,7 +33,7 @@ class NIMClient:
     _lock = threading.Lock()
     _concurrency = threading.BoundedSemaphore(2)
 
-    def __init__(self, max_calls=8):
+    def __init__(self, max_calls=8, *, timeout=90, max_elapsed=None):
         key = os.getenv("NVIDIA_NIM_API_KEY") or os.getenv("NVIDIA_KEY")
         if not key:
             raise RuntimeError("Set NVIDIA_KEY or NVIDIA_NIM_API_KEY")
@@ -39,10 +42,12 @@ class NIMClient:
             base_url=os.getenv(
                 "NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"
             ),
-            timeout=90,
+            timeout=timeout,
             max_retries=0,
         )
         self.max_calls, self.calls = max_calls, 0
+        self.timeout = timeout
+        self.deadline = time.monotonic() + max_elapsed if max_elapsed is not None else None
         self.budget_lock = threading.Lock()
 
     def complete(self, prompt, *, image: Path | None = None, vision=False):
@@ -66,14 +71,30 @@ class NIMClient:
                     )
                 self.calls += 1
             try:
-                with self._concurrency:
-                    limiter.acquire()
-                    response = self.client.chat.completions.create(
+                remaining = self.deadline - time.monotonic() if self.deadline is not None else None
+                if remaining is not None and remaining <= 0:
+                    raise RuntimeError("Planning time budget exhausted")
+                acquired = self._concurrency.acquire(timeout=remaining)
+                if not acquired:
+                    raise RuntimeError("Planning time budget exhausted")
+                try:
+                    if self.deadline is None:
+                        limiter.acquire()
+                        client = self.client
+                    else:
+                        limiter.acquire(deadline=self.deadline)
+                        remaining = self.deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise RuntimeError("Planning time budget exhausted")
+                        client = self.client.with_options(timeout=min(self.timeout, remaining))
+                    response = client.chat.completions.create(
                         model=model,
                         messages=[{"role": "user", "content": content}],
                         temperature=0.2,
                         max_tokens=3500,
                     )
+                finally:
+                    self._concurrency.release()
                 result = response.choices[0].message.content
                 if not result:
                     raise RuntimeError("NIM returned empty content")
@@ -84,4 +105,7 @@ class NIMClient:
                     status is not None and status not in (408, 429) and status < 500
                 ):
                     raise
-                time.sleep(2**attempt + random.random())
+                delay = 2**attempt + random.random()
+                if self.deadline is not None and time.monotonic() + delay >= self.deadline:
+                    raise RuntimeError("Planning time budget exhausted") from None
+                time.sleep(delay)

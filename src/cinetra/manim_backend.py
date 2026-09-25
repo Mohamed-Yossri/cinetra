@@ -2,12 +2,11 @@ import ast
 import json
 import os
 import re
-import signal
-import subprocess
 import sys
 from pathlib import Path
 from .contracts import SceneSpec, StyleContract
-from .media import normalize, validate, probe
+from .media import normalize, validate, probe, copy_sandbox_file
+from .process import run_logged
 
 PROMPT = """Return only Python code for Manim Community 0.19.0. Define class GeneratedScene(Scene).
 Use only `from manim import *` and optionally math/numpy. No files, network, subprocess, external assets, LaTeX, Tex or MathTex.
@@ -51,6 +50,10 @@ class GeneratedScene(Scene):
 
 def sandbox_render(work, style):
     # Mount only runtime libraries and this attempt's working directory. No home, secrets or network.
+    work = Path(work).resolve()
+    generated = work / "sandbox"
+    generated.mkdir()
+    (generated / "scene.py").write_text((work / "scene.py").read_text(), encoding="utf-8")
     venv = Path(sys.prefix).resolve()
     base = Path(sys.base_prefix).resolve()
     command = [
@@ -83,7 +86,7 @@ def sandbox_render(work, style):
             "--tmpfs",
             "/tmp",
             "--bind",
-            str(work),
+            str(generated),
             "/work",
             "--chdir",
             "/work",
@@ -140,29 +143,50 @@ try:
 finally:
     with open('/work/bounds.json','w') as f: json.dump(violations,f)
 """
-    (work / "runner.py").write_text(runner)
-    p = subprocess.Popen(
-        command,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        start_new_session=True,
-        env={"PATH": "/usr/bin:/bin"},
+    (generated / "runner.py").write_text(runner, encoding="utf-8")
+    # Logs and normalized artifacts live outside /work. Generated symlinks can
+    # never turn a later parent write into a write to an arbitrary host file.
+    run_logged(
+        command, cwd=work, env={"PATH": "/usr/bin:/bin"},
+        log=work / "render.log", timeout=150,
     )
-    try:
-        log, _ = p.communicate(timeout=150)
-    except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGKILL)
-        log, _ = p.communicate()
-        (work / "render.log").write_text(log)
-        raise RuntimeError("Render exceeded 150 seconds")
-    (work / "render.log").write_text(log)
-    if p.returncode:
-        raise RuntimeError(log[-6000:])
-    clips = list((work / "media").glob("videos/**/clip.mp4"))
+    clips = []
+    entries = 0
+    media_root = generated / "media"
+    if media_root.is_symlink():
+        raise RuntimeError("Renderer media directory must not be a symlink")
+    pending = [(media_root, 0)] if media_root.exists() else []
+    while pending:
+        current, depth = pending.pop()
+        if depth > 5:
+            raise RuntimeError("Renderer exceeded its artifact count or depth limit")
+        # scandir streams directory entries; os.walk/glob first allocate a list
+        # that could itself exhaust host memory for adversarial output trees.
+        with os.scandir(current) as children:
+            for child in children:
+                entries += 1
+                if entries > 1024:
+                    raise RuntimeError("Renderer exceeded its artifact count or depth limit")
+                if child.is_symlink():
+                    raise RuntimeError("Renderer media directory must not contain symlinks")
+                if child.is_dir(follow_symlinks=False):
+                    pending.append((Path(child.path), depth + 1))
+                elif child.name == "clip.mp4":
+                    clips.append(Path(child.path))
     if not clips:
         raise RuntimeError("Renderer produced no clip")
-    return clips[0]
+    if len(clips) != 1:
+        raise RuntimeError("Renderer produced ambiguous clips")
+    raw = copy_sandbox_file(clips[0], generated, work / "raw.mp4", limit=512 * 1024**2)
+    bounds_path = copy_sandbox_file(
+        generated / "bounds.json", generated, work / "bounds.json", limit=64 * 1024,
+    )
+    bounds = json.loads(bounds_path.read_text())
+    if not isinstance(bounds, list) or len(bounds) > 20 or any(
+        not isinstance(item, str) or len(item) > 300 for item in bounds
+    ):
+        raise RuntimeError("Renderer produced invalid bounds metadata")
+    return raw
 
 
 class ManimRenderer:
@@ -200,13 +224,13 @@ class ManimRenderer:
                     code = clean_code(self.client.complete(prompt))
                 (work / "scene.py").write_text(code)
                 raw = sandbox_render(work, style)
-                raw_duration = float(probe(raw)["format"]["duration"])
+                raw_duration = float(probe(raw, isolated=True)["format"]["duration"])
                 timing_errors = (
                     []
                     if abs(raw_duration - scene.duration) <= 0.3
                     else [f"Expected {scene.duration}s but generated {raw_duration}s"]
                 )
-                clip = normalize(raw, work / "clip.mp4", style, scene.duration)
+                clip = normalize(raw, work / "clip.mp4", style, scene.duration, isolated=True)
                 errors, frames = validate(clip, style, scene.duration)
                 errors += timing_errors
                 errors += json.loads((work / "bounds.json").read_text())

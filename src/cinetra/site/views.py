@@ -1,6 +1,7 @@
-import fcntl
 import hashlib
 import json
+import tempfile
+import zipfile
 from datetime import timedelta
 from django.conf import settings
 from django.contrib import messages
@@ -8,6 +9,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.db import IntegrityError, transaction
+from django.core.paginator import Paginator
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -16,8 +18,10 @@ from cinetra.cli import digest
 from cinetra.contracts import Storyboard
 from cinetra.education import LessonPlan, plan_lesson
 from cinetra.nim import NIMClient
-from .forms import LessonForm, ProjectForm, SigninForm, SignupForm
-from .models import AuthAttempt, VideoJob, RenderReservation
+from cinetra.research import lookup_sources
+from .forms import LessonForm, ProjectForm, SigninForm, SignupForm, LESSON_AUDIENCES, LESSON_VOICES
+from .lifecycle import job_mutation_lock, serialized_job_mutation
+from .models import AuthAttempt, VideoJob, RenderReservation, PlanningReservation
 from .services import job_directory, make_board
 
 
@@ -85,22 +89,33 @@ def home(request):
 
 
 def demo(request):
-    path = settings.BASE_DIR / "examples/cinetra-demo.mp4"
+    path = settings.BASE_DIR / "examples/cinetra-explainer-demo.mp4"
     if not path.exists():
         raise Http404
     return FileResponse(path.open("rb"), content_type="video/mp4")
+
+
+def demo_captions(request):
+    path = settings.BASE_DIR / "examples/cinetra-explainer-demo.vtt"
+    if not path.is_file():
+        raise Http404
+    return FileResponse(path.open("rb"), content_type="text/vtt")
 
 
 @login_required
 def dashboard(request):
     jobs = request.user.video_jobs.all()
     status = request.GET.get("status", "all")
+    if status not in VideoJob.Status.values:
+        status = "all"
     filtered = jobs.filter(status=status) if status in VideoJob.Status.values else jobs
+    page = Paginator(filtered, 24).get_page(request.GET.get("page"))
     return render(
         request,
         "site/dashboard.html",
         {
-            "jobs": filtered[:60],
+            "jobs": page.object_list,
+            "page": page,
             "count": jobs.count(),
             "completed": jobs.filter(status="complete").count(),
             "active": jobs.filter(status__in=["queued", "rendering"]).count(),
@@ -110,6 +125,7 @@ def dashboard(request):
 
 
 @login_required
+@serialized_job_mutation
 def create(request):
     form = ProjectForm(
         request.POST or None,
@@ -140,7 +156,7 @@ def create(request):
 
 @login_required
 def lesson_create(request):
-    form = LessonForm(request.POST or None, initial={"density": "balanced", "length": "standard"})
+    form = LessonForm(request.POST or None, initial={"mode": "educational", "audience": "general", "voice": "af_heart", "density": "balanced", "length": "standard"})
     if request.method == "POST" and form.is_valid():
         if request.user.video_jobs.count() >= 100:
             form.add_error(None, "Your studio holds 100 projects. Delete an older project first.")
@@ -149,19 +165,44 @@ def lesson_create(request):
             try:
                 # One or two bounded NIM calls before the approval gate. An authored
                 # script can still plan deterministically if NIM is unavailable.
-                client = NIMClient(max_calls=3)
+                client = NIMClient(max_calls=3, timeout=15, max_elapsed=45)
             except RuntimeError:
                 client = None
+            if client is not None:
+                # Reserve before any HTTP attempt, including failed planning.
+                # Draft deletion cannot restore this daily credit allowance.
+                with job_mutation_lock():
+                    today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+                    reservations = PlanningReservation.objects.filter(created_at__gte=today)
+                    planning_limited = (
+                        reservations.count() >= settings.WEB_PLANNING_DAILY_LIMIT
+                        or reservations.filter(user=request.user).count() >= settings.USER_PLANNING_DAILY_LIMIT
+                    )
+                    if not planning_limited:
+                        PlanningReservation.objects.create(user=request.user)
+                if planning_limited:
+                    if not data["script"]:
+                        form.add_error(None, "Today's AI planning allowance is used. Add your own narration to continue, or return tomorrow.")
+                        return render(request, "site/lesson_create.html", {"form": form})
+                    client = None
+                    messages.info(request, "Today's AI planning allowance is used. Your script uses a local visual plan; you can edit it before approval.")
+            sources = lookup_sources(data["subject"])
             try:
                 plan = plan_lesson(title=data["title"], subject=data["subject"],
                                    script=data["script"], density=data["density"],
-                                   length=data["length"], client=client)
+                                   length=data["length"], client=client,
+                                   mode=data["mode"], audience=data["audience"], voice=data["voice"],
+                                   sources=tuple(sources))
             except Exception:
-                form.add_error(None, "We could not plan this lesson. Try a shorter script or add your own narration.")
+                form.add_error(None, "We could not plan this video. Try again or add your own narration.")
             else:
-                job = VideoJob.objects.create(user=request.user, title=data["title"],
-                                              storyboard=plan.model_dump(mode="json"))
-                return redirect("job", pk=job.pk)
+                with job_mutation_lock():
+                    if request.user.video_jobs.count() >= 100:
+                        form.add_error(None, "Your studio holds 100 projects. Delete an older project first.")
+                    else:
+                        job = VideoJob.objects.create(user=request.user, title=data["title"],
+                                                     storyboard=plan.model_dump(mode="json"))
+                        return redirect("job", pk=job.pk)
     return render(request, "site/lesson_create.html", {"form": form})
 
 
@@ -173,15 +214,18 @@ def own_job(request, pk):
 def job_detail(request, pk):
     job = own_job(request, pk)
     if job.storyboard.get("kind") == "education":
-        manifest_file = job_directory(job) / f"run-{job.attempts}" / "manifest.json"
-        credits = json.loads(manifest_file.read_text()).get("sources", []) if job.status == "complete" and manifest_file.exists() else []
-        return render(request, "site/lesson_job.html", {"job": job, "plan": job.storyboard, "credits": credits})
+        credits = job.output_manifest.get("sources", [])
+        return render(request, "site/lesson_job.html", {"job": job, "plan": job.storyboard, "credits": credits,
+                                                      "audience_label": dict(LESSON_AUDIENCES).get(job.storyboard.get("audience", "general")),
+                                                      "voice_label": dict(LESSON_VOICES).get(job.storyboard.get("voice", "af_heart"), "English narrator"),
+                                                      "review_hash": digest(LessonPlan.model_validate(job.storyboard))})
     return render(
         request,
         "site/job.html",
         {
             "job": job,
             "board": job.storyboard,
+            "review_hash": digest(Storyboard.model_validate(job.storyboard)),
             "uses_ai": any(s["mode"] == "generated" for s in job.storyboard["scenes"]),
         },
     )
@@ -189,10 +233,11 @@ def job_detail(request, pk):
 
 @login_required
 @require_POST
+@serialized_job_mutation
 def edit_scene(request, pk, index):
     job = own_job(request, pk)
-    if job.status != "draft":
-        return HttpResponse("Only a draft can be edited.", status=409)
+    if job.status != "draft" or job.storyboard.get("kind") == "education":
+        return HttpResponse("Only an animation draft can be edited here.", status=409)
     board = Storyboard.model_validate(job.storyboard).model_dump(mode="json")
     if index < 0 or index >= len(board["scenes"]):
         raise Http404
@@ -217,6 +262,7 @@ def edit_scene(request, pk, index):
 
 @login_required
 @require_POST
+@serialized_job_mutation
 def edit_beat(request, pk, index):
     job = own_job(request, pk)
     if job.status != "draft" or job.storyboard.get("kind") != "education":
@@ -225,9 +271,35 @@ def edit_beat(request, pk, index):
     if index < 0 or index >= len(plan["beats"]):
         raise Http404
     beat = plan["beats"][index]
+    previous_narration = beat["narration"]
+    previous_visual, previous_renderer = beat["visual"], beat["renderer"]
     for field in ("narration", "heading", "visual", "visual_prompt", "search_term"):
         beat[field] = request.POST.get(field, "").strip()
-    beat["renderer"] = "manim" if beat["visual"] == "diagram" else "ffmpeg"
+    beat["layout"] = request.POST.get("layout", beat.get("layout", "summary")).strip()
+    if "labels" in request.POST:
+        beat["labels"] = [line.strip() for line in request.POST["labels"].splitlines() if line.strip()]
+    else:
+        beat.setdefault("labels", [])
+    if len(beat["labels"]) > 4 or any(len(label) > 48 for label in beat["labels"]) or (
+        beat["layout"] != "summary" and len(beat["labels"]) < 2
+    ) or (beat["layout"] == "summary" and beat["labels"]):
+        messages.error(request, "Leave labels empty for a summary. A sequence, comparison or cycle needs two to four labels, each at most 48 characters.")
+        return redirect("job", pk=job.pk)
+    if beat["layout"] != "summary" or beat["labels"]:
+        # New visual fields must be covered by the complete version-2 hash.
+        plan["schema_version"] = 2
+    if beat["narration"] != previous_narration:
+        # References attached to the old narration do not substantiate an edit.
+        beat["source_ids"] = []
+    if beat["layout"] != "summary":
+        beat["visual"] = "diagram"
+    other_diagrams = sum(item["renderer"] == "manim" for i, item in enumerate(plan["beats"]) if i != index)
+    if beat["visual"] != "diagram" or beat["layout"] != "summary":
+        beat["renderer"] = "ffmpeg"
+    elif previous_visual == "diagram":
+        beat["renderer"] = previous_renderer
+    else:
+        beat["renderer"] = "manim" if other_diagrams < 2 else "ffmpeg"
     try:
         validated = LessonPlan.model_validate(plan)
     except ValueError:
@@ -244,11 +316,23 @@ def edit_beat(request, pk, index):
 @require_POST
 def approve(request, pk):
     # Serialize quota accounting and approval across HTTP threads/processes on this local installation.
-    with (settings.DATA_DIR / "approval.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with job_mutation_lock():
         job = own_job(request, pk)
         if job.status not in ("draft", "failed", "cancelled"):
             return HttpResponse("This job is already approved.", status=409)
+        board = LessonPlan.model_validate(job.storyboard) if job.storyboard.get("kind") == "education" else Storyboard.model_validate(job.storyboard)
+        board_hash = digest(board)
+        if job.status == "draft":
+            if request.POST.get("review_hash") != board_hash:
+                messages.error(request, "This storyboard changed since you opened it. Review the current version before approving.")
+                return redirect("job", pk=job.pk)
+            approval_hash, approved_at = board_hash, timezone.now()
+        else:
+            if not job.approved_at or job.approval_hash != board_hash:
+                messages.error(request, "This storyboard no longer matches its approval. Create a new project to review and approve the revised plan.")
+                return redirect("job", pk=job.pk)
+            # Retrying schedules the original approval; it never creates a new one.
+            approval_hash, approved_at = job.approval_hash, job.approved_at
         today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
         if job.attempts >= 3:
             messages.error(
@@ -282,12 +366,11 @@ def approve(request, pk):
                 "You already have two videos in progress. Wait for one to finish.",
             )
         else:
-            board = LessonPlan.model_validate(job.storyboard) if job.storyboard.get("kind") == "education" else Storyboard.model_validate(job.storyboard)
             with transaction.atomic():
                 updated = VideoJob.objects.filter(pk=job.pk, status=job.status).update(
                     status="queued",
-                    approval_hash=digest(board),
-                    approved_at=timezone.now(),
+                    approval_hash=approval_hash,
+                    approved_at=approved_at,
                     progress=0,
                     error="",
                     stage="In the render queue. We’ll take it from here.",
@@ -313,6 +396,7 @@ def status(request, pk):
 
 @login_required
 @require_POST
+@serialized_job_mutation
 def cancel(request, pk):
     job = own_job(request, pk)
     if not VideoJob.objects.filter(pk=job.pk, status="queued").update(
@@ -327,6 +411,7 @@ def cancel(request, pk):
 
 @login_required
 @require_POST
+@serialized_job_mutation
 def delete(request, pk):
     import shutil
 
@@ -395,3 +480,28 @@ def manifest(request, pk):
     if job.status != "complete" or not path.exists():
         raise Http404
     return FileResponse(path.open("rb"), as_attachment=True, filename="manifest.json", content_type="application/json")
+
+
+@login_required
+def download_bundle(request, pk):
+    job = own_job(request, pk)
+    root = job_directory(job)
+    video_path = root / "output.mp4"
+    if job.status != "complete" or not video_path.is_file():
+        raise Http404
+    run = root / f"run-{job.attempts}"
+    bundle = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+    try:
+        with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_STORED) as archive:
+            archive.write(video_path, "video.mp4")
+            for filename in ("captions.srt", "captions.vtt", "credits.txt", "references.txt", "manifest.json"):
+                path = run / filename
+                if path.is_file():
+                    archive.write(path, filename)
+        bundle.seek(0)
+        response = FileResponse(bundle, as_attachment=True, filename=f"cinetra-{job.pk}.zip", content_type="application/zip")
+        response["Cache-Control"] = "private, no-store"
+        return response
+    except BaseException:
+        bundle.close()
+        raise

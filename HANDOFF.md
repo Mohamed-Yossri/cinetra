@@ -1,61 +1,59 @@
-# Cinetra — continuation handoff
+# Cinetra — development handoff
 
-Updated September 25, 2026. This file is for another AI agent to continue without conversation history. Never place credentials, raw auth headers, or runtime user data here.
+Updated September 26, 2026. Read AGENTS.md first. Never include credentials, raw HTTP headers, account data or render logs in this file.
 
-## The user's goal
+## Product and user decisions
 
-Cinetra is now a **script-first educational YouTube-video maker**, built to avoid costly frame-by-frame video generation. A user can enter a topic or supply narration, choose explanation depth and one of three target lengths, review the complete script plus per-beat visual choices, approve once, then receive a 16:9 narrated MP4. Visuals should combine accurate diagrams, still photos with slow motion, and small objects that pop/floats in as the narration discusses them. Theme should fit the subject. Music should fit the theme. Do not market it as copying any named creators.
+The user wants **idea/script → fun explainer or educational video**, on the existing website. Both modes share audience, explanation depth, target length and voice controls; tone and depth primarily affect the script. Videos only: do not expand this into quizzes or a course platform.
 
-The user wants a real website with simple sign-up/sign-in and expects focused changes to be committed and pushed to **https://github.com/Mohamed-Yossri/cinetra** as author `mohamed-yossri`. The entire studio root `/teamspace/studios/this_studio` is the repo. `src/cinetra/` is the Python package, not a nested project. The user explicitly wants this handoff updated for another agent.
+The first visual benchmark is clean explanatory motion: consistent colors, readable labeled diagrams, purposeful animation and clear narration. Creator references supplied by the user are quality references, not a request to copy scripts, branding or illustrations. More elaborate character animation and documentary footage are not current capabilities.
+
+Budget: $0 video APIs. NIM free-tier credits are scarce and capped. Use the existing Lightning L4 (~23GB usable VRAM), CPU environment and installed Kokoro model. **Do not download large models or run heavy inference on the user's Windows computer.** English is primary; Arabic is optional future work, requiring actual voice, pronunciation, caption and RTL testing before offering it.
+
+## Repository and remote work
+
+The studio root `/teamspace/studios/this_studio` is the repository and also the machine home. Do not create a nested project there. The local Windows checkout is for lightweight edits; isolated test copies can use `/tmp` on Lightning with the existing venv and a link to `data/models/kokoro`. Use a separate `CINETRA_DATA_DIR` and `PYTHONPATH` for those tests.
+
+Repository: https://github.com/Mohamed-Yossri/cinetra
+Website: https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai
+
+The user's existing local Codex session can run SSH commands on Lightning. A second Codex login on the remote host is unnecessary. Keep OpenAI credentials on the local device.
+
+User authorization includes committing/pushing completed changes. Commit author: `mohamed-yossri <mohamed-yossri@users.noreply.github.com>`. Verify the authenticated GitHub account and repository push access before publishing; do not assume an account from global configuration is correct.
 
 ## Current implementation
 
-The public Lightning website is `https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai`. Django has built-in auth/session/CSRF, private projects, creation, review/edit, one approval gate, SQLite render queue, a separate single worker, progress, download, cancellation/retry/deletion, and quotas. Main UI links point to `/studio/new/lesson/`. The older silent animation creation route `/studio/new/` and CLI remain for existing jobs. The worker accepts both storyboard types.
+- **Versioned approved plans:** `education.py` contains the original lesson contract plus version 2 tone, audience, source material and reviewed diagram layouts/labels. `LessonPlan.approval_json()` preserves the exact legacy version-1 hash while including every v2 field. Authored words/punctuation stay in order; whitespace is normalized. Long unpunctuated scripts are split into bounded beats. Malformed optional planning hints fall back locally.
+- **Reference material:** `research.py` uses one fixed English Wikipedia endpoint, at most three ranked excerpts, an 8-second caller deadline, 512KB response cap, no redirects/retries and at most two outstanding network tasks. Source links must match the returned titles. This attaches review material; neither retrieval nor model associations establish factual correctness. Edited narration clears old source associations.
+- **Visuals:** `lesson_motion.py` provides trusted sequence/comparison/cycle animations using approved labels, with no LLM calls. Freeform diagrams still use the bounded Manim generator/repair path. Neutral local cards replace failed diagrams; arbitrary circles/graphs must not pretend to depict a failed scientific mechanism. Image movement is confined to the artwork panel, keeping text still. Text uses measured wrapping/fitting.
+- **Audio/captions:** installed Kokoro ONNX exposes `waveform` and `duration`. Three English voices are offered. Native phrase timing is used only when full-text, cue and reported phonemes agree exactly; `captions.py` explicitly reports estimated fallback otherwise. Do not call this independently verified word alignment. Narration audio is checked for finite samples, silence and clipping. Visual tails use a frame clock; caption offsets use measured encoded clips.
+- **Exports:** MP4, SRT/VTT, full image attribution, reference notes and per-beat actual-renderer/fallback/timing metadata. A private ZIP endpoint includes fixed known deliverables, never render logs or arbitrary paths. Credits are no longer truncated to 180 characters.
+- **Web lifecycle:** a shared local advisory lock serializes edits/approval/cancel/delete/worker claim. Approval checks the hash actually shown on the review page. Retry retains the original hash/timestamp and refuses modified plans. Render and planning quota ledgers survive project deletion. Planning defaults: 5/user/day, 20/studio/day, at most 3 attempts per draft, with request timeout/deadline limits. Authored scripts can fall back locally after planning quota exhaustion. Existing render quotas remain. Job admin is view-only; user administration still supports account recovery.
+- **Rendering isolation:** generated Python writes only a sandbox child directory. Trusted logs/normalized files remain outside it. Output extraction rejects symlinks, nonregular/oversized files and excessive directory trees. Raw generated media is decoded in a fresh bubblewrap environment with no network and only its input, runtime libraries and output directory mounted. Subprocess output/lifetime are bounded. This is still not complete multi-tenant cgroup isolation.
+- **Website:** both modes expose the same controls, reference/label review, one approval, progress, retries and private downloads. Pagination exposes all projects. Finished duration comes from the manifest rather than a word estimate.
 
-Educational code added in this pivot:
+## Environment and commands
 
-- `src/cinetra/education.py`: Pydantic `LessonPlan` / `LessonBeat`, strict length/density/route contracts, up to two Manim diagrams, script chunking, one or two bounded NIM planning requests. Supplied narration stays in order. NIM chooses visual route, palette and music mood when available; deterministic fallback handles an authored script if NIM planning fails. Topic-only drafting requires NIM.
-- `src/cinetra/education_media.py`: Kokoro ONNX local CPU voice, measured per-beat audio timing, Wikimedia Commons image lookup with an allowlist of public-domain/CC0/CC-BY terms and source provenance, Ken Burns motion, local styled diagram/typography cards, transparent Commons PNG pop-ups with locally drawn transparent fallback, isolated Manim diagrams using the existing codegen/vision repair loop, FFmpeg composition, procedural instrumental bed under normalized narration, SRT/VTT captions, output manifest.
-- `src/cinetra/site/forms.py`, `views.py`, `services.py`, `urls.py`, templates: educational form, review/editor, approval validation, rendering dispatch, caption/manifest downloads, image credits. Plan JSON and hash use the same single approval gate as legacy jobs.
-- `scripts/setup-education.sh` installs/validates Kokoro model files. They are already present locally in ignored `data/models/kokoro/` (ONNX ~311MB, voices ~27MB). `kokoro-onnx` and `soundfile` are in project dependencies/lock.
-- `docs/education-architecture.md` explains the design choices, source links, and quality roadmap. `README.md` and `AGENTS.md` were updated.
-
-Existing foundations remain: `contracts.py`, `nim.py` capped/rate-limited NVIDIA client, `manim_backend.py` sandbox/repair, `revideo_backend.py` trusted title template, `media.py`, `cli.py`, and the website legacy flow.
-
-## What has been verified in this pivot
-
-- A local 15-second two-beat lesson rendered and produced a valid H.264/AAC MP4, local voice, instrumental music, and captions (`data/education-smoke/`, ignored).
-- A separate live NIM Manim diagram test rendered an accurate-duration MP4 with one repair and no fallback (`data/education-manim-smoke/`, ignored). It consumed five NIM HTTP attempts in this test; calls may include SDK retries. Manim visuals still need editorial review for text overlap/semantic accuracy. Timing-only repair now skips an unnecessary vision request.
-- Wikimedia Commons API lookup returned properly licensed photo and transparent-PNG assets, including source/artist/license metadata. Search relevance is imperfect; final human review remains necessary. Images are illustration, not evidence for a fact.
-- 16 Python core/education tests, 14 Django web tests and `manage.py check` passed. The final music tweak was also covered by a three-test education subset. Tests use no NIM credits.
-- Full Chromium website lesson flow passed after the front-end fix: signup → script → review → approval → real render → MP4 download → mobile layout → signout → signin, with zero JavaScript errors. `data/browser/result.json` is ignored runtime evidence. The completed live browser job used four NIM HTTP attempts and recorded one Manim fallback plus one missing remote asset; the local illustration kept the output usable. Repair prompting and call budgeting were tightened afterward; do not claim that every generated diagram succeeds.
-
-## Runtime and commands
-
-Python 3.11 `.venv`, Node 22, FFmpeg, Manim, bubblewrap, Kokoro ONNX. NVIDIA L4 (~23GB) is available but current pipeline keeps TTS on CPU and does not install a large image model. Secrets exist only as Lightning environment variables: `NVIDIA_KEY`, `GEMINI_API_KEY`, `HF_TOKEN`. Never print their values. `NVIDIA_KEY` is used for NIM planning and diagram codegen; the other two are not used. NIM model defaults: `nvidia/nemotron-3-super-120b-a12b`, vision `meta/llama-3.2-11b-vision-instruct`. NVIDIA credits are limited. The current web process uses a single worker; standalone CLI inference alongside it has an independent in-process limiter.
+Python 3.11 in `.venv`; Node 22; FFmpeg; Manim; bubblewrap; Kokoro ONNX CPU narration. Source paths, not another virtualenv, select test code via `PYTHONPATH`. Secrets remain environment-only and must never be printed. The Lightning SDK has previously emitted auth headers; avoid it, or suppress BOTH stdout/stderr around imports and calls.
 
 ```bash
-cd /teamspace/studios/this_studio
-scripts/setup-education.sh       # on a fresh machine, install/download voice model
-scripts/start-app.sh             # web + render worker; avoid duplicate processes
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q --tb=short
 .venv/bin/python manage.py test cinetra.site
 .venv/bin/python manage.py check
-node scripts/browser-smoke.mjs   # real browser/render, consumes planning/Manim credits
+.venv/bin/python manage.py makemigrations --check --dry-run
+scripts/start-app.sh
 ```
 
-The active website is served on port 8080 behind Lightning HTTPS. `scripts/start-app.sh` runs as a long-lived exec session; inspect `ps` before launching another copy. The source is mounted directly in this studio, but restart both web and worker after code changes, and run `collectstatic` for JS/CSS changes. `CINETRA_HTTPS=1` is set by the combined script on Lightning.
+Do not launch duplicate live web/worker processes. Inspect running processes and active jobs before restarting. Apply migrations and collect static files on update. Migration `0003_planningreservation` is additive. Keep database backups in ignored runtime storage. `.gitattributes` preserves Linux line endings for scripts edited on Windows.
 
-Ignored runtime state: `data/`, `jobs/`, `.venv/`, caches, logs, Node modules, studio dotfiles. `.gitignore` is an allowlist because the repo root is also the studio home. Never broad-add hidden files. Use explicit project paths / inspect `git status` before committing.
+`scripts/render-benchmark.py` prints a source-noted water-cycle storyboard. `--approve` renders it using only local voice and trusted diagrams; choose a fresh output directory. It consumes no NIM credits and performs no image search.
 
-## Current limits and next work
+## Verification and honest limits
 
-The pipeline **works** but is an initial quality baseline, not a finished editorial engine. The real Manim example showed a mild text/object overlap despite geometric bounds passing. Photo search can pick an illustrative but semantically poor file. Captions within each beat are sentence timed by word proportion; they are not forced alignment. Procedural music is truly generated locally but is a simple instrumental pad rather than a learned music model. Pop-up transparent assets come from licensed PNG search or local Pillow drawings; arbitrary AI-generated photo-object cutouts are not installed. Narration is English with a fixed `af_heart` voice. Facts in topic-only AI scripts are not source-grounded; the review gate requires human fact checking.
+The initial baseline passed 16 pipeline and 14 web tests. The final pipeline suite passes **113 tests**, including caption mapping, reference responses, approval compatibility, planning deadlines, malicious artifacts, subprocess stdin isolation and real trusted motion scenes. The expanded web suite passes **29 tests**, including the public demo/caption route regression. Tests run in an isolated Lightning data directory with API credentials removed. Django checks and migration consistency checks pass. No live NIM calls were used for this review.
 
-Prioritized next work: (1) source-linked factual research/claim review before approval; (2) image preview and semantic selection, then optional local Z-Image-Turbo stills plus MIT BiRefNet cutouts on the L4, sequential/cached, after measuring actual VRAM/runtime; (3) forced alignment, pronunciation overrides, voice choice and audio QC; (4) pacing, transitions, citations in final video, visual QA for overlap/contrast/long static stretches; (5) operational hardening for public multi-tenant use. `docs/education-architecture.md` has source links and rationale. ACE-Step 1.5 is a candidate for richer local instrumental music but is not installed. Do not claim these future models are currently working.
+The source-noted water-cycle benchmark renders a **39.621-second, 1280×720 narrated MP4**, with three trusted motion layouts, zero LLM calls and zero visual fallbacks. Two beats use validated native phrase timing; one honestly reports estimated timing. Sampled final frames from all three scenes are legible without clipped labels. The diagrams are simple labeled nodes/arrows, not rich illustrations. The homepage serves this output at `/demo.mp4` with `/demo.vtt`; committed copies live in `examples/`. Full listen-through and fresh interactive browser QA were not performed: the browser tool reported no available browser. Node syntax and an interaction harness passed; those checks are not equivalent to a browser session.
 
-## Git and security notes
+No new large model has been downloaded. Read `docs/quality-review.md` for the researched model/license/compute matrix. Z-Image-Turbo/BiRefNet are optional still/cutout experiments, not installed capabilities. ACE-Step remains an optional later music experiment. Stable-ts is not a preferred new dependency because its upstream reports a development pause.
 
-The repository is private under `Mohamed-Yossri`; GitHub auth was completed by the user. The machine previously had unrelated terminal/connector accounts. A repository-local Git credential username override is set to `Mohamed-Yossri` to bypass a stale global GitHub username. Push finished changes with normal `git push`; verify `git ls-remote origin` afterward. Commit author should stay `mohamed-yossri <mohamed-yossri@users.noreply.github.com>`.
-
-An installed Lightning SDK previously printed an auth header into tool output when imported. The user was told to rotate that Lightning API key. Do not use the SDK for this task unless stdout **and stderr** are suppressed around import/calls, and never copy tokens into files or chat. No project key is committed. Generated Manim code must remain bubblewrap isolated and without network/host secrets; the existing sandbox is not a full production multi-tenant security boundary.
+Remaining limits: Wikipedia search can return tangential sources and misses primary-source depth; source attachment is not fact checking. Image selection is still automatic at render time, so cached image previews/selection before approval remain work. Narration pronunciation and exact text/audio fidelity require listening on representative material. Some captions intentionally fall back to estimated timings. Procedural music is basic. Detailed generated diagrams need semantic/overlap review. No Arabic or local photorealistic image model is offered. Email verification/password reset delivery, robust proxy-aware auth rate limiting and aggregate render cgroup quotas remain public-launch work. Do not describe the system as production-perfect or equivalent to a professional animation studio.

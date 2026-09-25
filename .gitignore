@@ -1,6 +1,7 @@
 # Studio home contains credentials and environment state. Track only project paths.
 /*
 !/.gitignore
+!/.gitattributes
 !/README.md
 !/AGENTS.md
 !/HANDOFF.md

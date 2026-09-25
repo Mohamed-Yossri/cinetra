@@ -3,6 +3,23 @@ from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
 from django.contrib.auth.models import User
 
 
+LESSON_MODES = (
+    ("educational", "Educational video"),
+    ("fun", "Fun explainer"),
+)
+LESSON_AUDIENCES = (
+    ("general", "General audience"),
+    ("beginners", "Beginners"),
+    ("students", "Students"),
+    ("advanced", "Advanced learners"),
+)
+LESSON_VOICES = (
+    ("af_heart", "Heart · American English"),
+    ("af_bella", "Bella · American English"),
+    ("am_michael", "Michael · American English"),
+)
+
+
 class SignupForm(UserCreationForm):
     first_name = forms.CharField(label="Your name", max_length=60)
     username = forms.EmailField(label="Email address", max_length=150)
@@ -86,12 +103,15 @@ class ProjectForm(forms.Form):
 
 
 class LessonForm(forms.Form):
+    mode = forms.ChoiceField(label="What are we making?", choices=LESSON_MODES, required=False, initial="educational")
     title = forms.CharField(max_length=100, label="Video title")
-    subject = forms.CharField(max_length=300, label="What should this explain?",
+    subject = forms.CharField(min_length=3, max_length=300, label="What should this explain?",
                               widget=forms.TextInput(attrs={"placeholder": "How black holes bend light"}))
     script = forms.CharField(required=False, max_length=6000, label="Your script (optional)",
                              widget=forms.Textarea(attrs={"rows": 8, "placeholder": "Paste your narration here, or leave this blank and we’ll draft one for you."}))
-    density = forms.ChoiceField(label="Explanation depth", choices=[
+    audience = forms.ChoiceField(label="Who is watching?", choices=LESSON_AUDIENCES, required=False, initial="general")
+    voice = forms.ChoiceField(label="Narrator", choices=LESSON_VOICES, required=False, initial="af_heart")
+    density = forms.ChoiceField(label="Explanation depth", required=False, choices=[
         ("accessible", "Accessible · start with the basics"),
         ("balanced", "Balanced · clear with useful detail"),
         ("detailed", "Detailed · explain the mechanisms"),
@@ -101,6 +121,18 @@ class LessonForm(forms.Form):
         ("standard", "Standard · about 2–3 minutes"),
         ("deep", "Deep dive · about 4–5 minutes"),
     ])
+
+    def clean_mode(self):
+        return self.cleaned_data["mode"] or "educational"
+
+    def clean_audience(self):
+        return self.cleaned_data["audience"] or "general"
+
+    def clean_density(self):
+        return self.cleaned_data["density"] or "balanced"
+
+    def clean_voice(self):
+        return self.cleaned_data["voice"] or "af_heart"
 
     def clean_script(self):
         script = self.cleaned_data["script"].strip()

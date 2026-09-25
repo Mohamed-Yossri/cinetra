@@ -12,7 +12,8 @@ from .nim import NIMClient
 
 
 def digest(board):
-    return hashlib.sha256(board.model_dump_json().encode()).hexdigest()
+    payload = board.approval_json() if hasattr(board, "approval_json") else board.model_dump_json()
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def load_board(job):

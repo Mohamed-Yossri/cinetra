@@ -28,13 +28,24 @@ document.querySelectorAll("[data-confirm]").forEach((form) =>
 );
 const render = document.querySelector("[data-status-url]");
 if (render) {
-  let timer;
+  let timer, controller;
+  let active = true;
+  let polling = false;
+  function schedulePoll(delay) {
+    clearTimeout(timer);
+    if (active) timer = setTimeout(poll, delay);
+  }
   async function poll() {
+    if (!active || polling) return;
+    polling = true;
+    controller = new AbortController();
     try {
       const response = await fetch(render.dataset.statusUrl, {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
+        signal: controller.signal,
       });
+      if (!active) return;
       if (response.redirected) {
         location.href = response.url;
         return;
@@ -49,11 +60,55 @@ if (render) {
       document.querySelector("#render-progress").style.width =
         job.progress + "%";
     } catch {
-      document.querySelector("#render-stage").textContent =
-        "Reconnecting to your render…";
+      if (active) {
+        document.querySelector("#render-stage").textContent =
+          "Reconnecting to your render…";
+      }
+    } finally {
+      polling = false;
+      controller = null;
+      schedulePoll(3000);
     }
-    timer = setTimeout(poll, 3000);
   }
-  timer = setTimeout(poll, 2500);
-  window.addEventListener("pagehide", () => clearTimeout(timer));
+  schedulePoll(2500);
+  window.addEventListener("pagehide", () => {
+    active = false;
+    clearTimeout(timer);
+    controller?.abort();
+  });
+  window.addEventListener("pageshow", () => {
+    active = true;
+    schedulePoll(250);
+  });
+}
+
+const videoForm = document.querySelector("[data-video-form]");
+if (videoForm) {
+  const mode = videoForm.querySelector("#id_mode");
+  const description = videoForm.querySelector("#mode-description");
+  function updateMode() {
+    const fun = mode.value === "fun";
+    description.textContent = fun
+      ? "A curiosity-led story with a lively hook and playful examples. You choose the audience and depth."
+      : "Explain a topic step by step, with the depth and audience you choose.";
+  }
+  mode.addEventListener("change", updateMode);
+  updateMode();
+  videoForm.addEventListener("submit", (event) => {
+    const button = videoForm.querySelector("[data-planning-submit]");
+    if (button.disabled) {
+      event.preventDefault();
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Planning your video…";
+    videoForm.querySelector(".planning-status").hidden = false;
+  });
+  window.addEventListener("pageshow", () => {
+    updateMode();
+    const button = videoForm.querySelector("[data-planning-submit]");
+    button.disabled = false;
+    button.textContent = "Plan my video →";
+    videoForm.querySelector(".planning-status").hidden = true;
+  });
 }

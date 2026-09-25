@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from cinetra.cli import digest
-from cinetra.education import LessonPlan, plan_lesson
+from cinetra.education import LessonPlan, plan_lesson, split_script, _contrast
 from cinetra.education_media import render_lesson
 
 
@@ -45,6 +45,128 @@ def test_topic_draft_uses_planned_theme_with_readable_contrast():
     assert plan.beats[0].renderer == "manim"
 
 
+def test_long_unpunctuated_authored_script_has_bounded_beats():
+    script = " ".join(["photosynthesis"] * 800)
+    plan = plan_lesson(title="Photosynthesis", subject="how plants grow", script=script,
+                       density="balanced", length="deep")
+    assert " ".join(beat.narration for beat in plan.beats) == script
+    assert len(plan.beats) <= 36
+    assert all(len(beat.narration) <= 1000 for beat in plan.beats)
+
+
+def test_short_sentences_and_long_words_preserve_authored_order():
+    script = "Hi. " + " ".join(["characteristically"] * 75) + ". Why?"
+    chunks = split_script(script)
+    assert " ".join(chunks) == script
+    assert all(8 <= len(chunk) <= 1000 for chunk in chunks)
+
+
+@pytest.mark.parametrize("suggestions", [None, {}, "invalid", [None], [{
+    "heading": "  ", "visual_prompt": "x", "search_term": {"wrong": "type"},
+}]])
+def test_malformed_optional_visual_hints_keep_authored_script(suggestions):
+    import json
+
+    class Planner:
+        def complete(self, prompt):
+            return json.dumps({"beats": suggestions, "theme_name": " "})
+
+    plan = plan_lesson(title="Moon", subject="Moon orbit", script=SCRIPT,
+                       density="accessible", length="short", client=Planner())
+    assert " ".join(beat.narration for beat in plan.beats) == SCRIPT
+    assert plan.theme_name == "Subject-inspired"
+
+
+@pytest.mark.parametrize("background", ["#777777", "#8A8A8A", "#238F55", "#101827", "#FEFEFE"])
+def test_repaired_palette_meets_text_and_accent_contrast(background):
+    import json
+
+    class Planner:
+        def complete(self, prompt):
+            return json.dumps({"background": background, "foreground": background,
+                               "accent": background})
+
+    plan = plan_lesson(title="Moon", subject="Moon orbit", script=SCRIPT,
+                       density="accessible", length="short", client=Planner())
+    assert _contrast(plan.style.background, plan.style.foreground) >= 4.5
+    assert _contrast(plan.style.background, plan.style.accent) >= 3
+
+
+def test_non_text_ai_script_is_rejected():
+    class Planner:
+        def complete(self, prompt):
+            return '{"script": ["This is not narration"]}'
+
+    with pytest.raises(ValueError, match="narration script"):
+        plan_lesson(title="Moon", subject="Moon orbit", script="",
+                    density="accessible", length="short", client=Planner())
+
+
+def test_video_direction_and_source_material_are_in_approved_plan():
+    import json
+
+    class Planner:
+        def __init__(self):
+            self.prompts = []
+
+        def complete(self, prompt):
+            self.prompts.append(prompt)
+            return json.dumps({"beats": [{"source_ids": ["source-01", "invented"]}]})
+
+    client = Planner()
+    source = {"id": "source-01", "title": "Orbit", "url": "https://en.wikipedia.org/wiki/Orbit",
+              "excerpt": "An orbit is the curved trajectory of an object around a celestial body."}
+    plan = plan_lesson(title="Moon", subject="Moon orbit", script=SCRIPT, density="accessible",
+                       length="short", client=client, mode="fun", audience="beginners",
+                       voice="af_bella", sources=(source,))
+    assert plan.schema_version == 2 and plan.mode == "fun"
+    assert plan.beats[0].source_ids == ("source-01",)
+    assert "curved trajectory" in client.prompts[0]
+    changed = plan.model_dump(mode="json")
+    changed["sources"][0]["excerpt"] += " A reviewed addition."
+    assert digest(plan) != digest(LessonPlan.model_validate(changed))
+    changed["beats"][0]["source_ids"] = ["invented"]
+    with pytest.raises(ValueError, match="attached sources"):
+        LessonPlan.model_validate(changed)
+
+
+def test_legacy_lesson_approval_hash_remains_valid():
+    import hashlib
+    import json
+
+    modern = plan_lesson(title="Moon", subject="Moon orbit", script=SCRIPT,
+                         density="accessible", length="short")
+    legacy = modern.model_dump(mode="json")
+    for field in ("schema_version", "mode", "audience", "sources"):
+        legacy.pop(field)
+    for beat in legacy["beats"]:
+        beat.pop("source_ids")
+        beat.pop("layout")
+        beat.pop("labels")
+    original_json = json.dumps(legacy, ensure_ascii=False, separators=(",", ":"))
+    loaded = LessonPlan.model_validate(legacy)
+    assert digest(loaded) == hashlib.sha256(original_json.encode()).hexdigest()
+    legacy["mode"] = "fun"
+    with pytest.raises(ValueError, match="version 2"):
+        LessonPlan.model_validate(legacy)
+
+
+def test_reviewed_layout_uses_trusted_motion_and_is_hashed():
+    import json
+
+    class Planner:
+        def complete(self, prompt):
+            return json.dumps({"beats": [{"layout": "comparison", "labels": ["Inward pull", "Forward motion"]}]})
+
+    plan = plan_lesson(title="Moon", subject="Moon orbit", script=SCRIPT,
+                       density="accessible", length="short", client=Planner())
+    assert plan.beats[0].layout == "comparison"
+    assert plan.beats[0].renderer == "ffmpeg"
+    changed = plan.model_dump(mode="json")
+    changed["beats"][0]["labels"][0] = "Changed meaning"
+    assert digest(plan) != digest(LessonPlan.model_validate(changed))
+
+
 def test_local_lesson_has_voice_music_captions_and_valid_video(tmp_path, monkeypatch):
     from cinetra import education_media
 
@@ -57,3 +179,34 @@ def test_local_lesson_has_voice_music_captions_and_valid_video(tmp_path, monkeyp
     assert (tmp_path / "captions.vtt").read_text().startswith("WEBVTT")
     assert (tmp_path / "music.wav").exists()
     assert (tmp_path / "manifest.json").exists()
+    import json
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["approved_plan_sha256"] == digest(plan)
+    assert len(manifest["beats"]) == len(plan.beats)
+    assert manifest["manim_fallback_count"] == sum(beat.renderer == "manim" for beat in plan.beats)
+    assert all(beat["caption_method"] in ("kokoro_verified_phrase", "estimated_text_proportion")
+               for beat in manifest["beats"])
+    assert (tmp_path / "credits.txt").exists()
+    assert (tmp_path / "references.txt").exists()
+
+
+def test_card_text_fits_without_dropping_long_words(tmp_path):
+    from PIL import Image, ImageDraw
+    from cinetra.education_media import _fit_text
+
+    canvas = Image.new("RGB", (1280, 720))
+    draw = ImageDraw.Draw(canvas)
+    title = "Pneumonoultramicroscopicsilicovolcanoconiosis and understanding scientific language"
+    font, lines, leading = _fit_text(draw, title, 500, 330, bold=True)
+    assert "".join("".join(lines).split()) == "".join(title.split())
+    assert len(lines) * leading <= 330
+    assert all(draw.textbbox((0, 0), line, font=font)[2] <= 500 for line in lines)
+
+
+def test_webvtt_preserves_literal_markup_and_timestamps_in_narration():
+    from cinetra.education_media import _caption_block
+
+    text = "<b>literal</b> &amp; 12:00:00,100"
+    cue = _caption_block(1, 0, 2.5, text, webvtt=True)
+    assert "00:00:00.000 --> 00:00:02.500" in cue
+    assert "&lt;b&gt;literal&lt;/b&gt; &amp;amp; 12:00:00,100" in cue

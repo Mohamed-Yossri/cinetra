@@ -1,0 +1,336 @@
+{
+  "$defs": {
+    "LessonBeat": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^beat-[0-9]{2}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "narration": {
+          "maxLength": 1000,
+          "minLength": 8,
+          "title": "Narration",
+          "type": "string"
+        },
+        "visual": {
+          "enum": [
+            "diagram",
+            "image",
+            "cutout",
+            "typography"
+          ],
+          "title": "Visual",
+          "type": "string"
+        },
+        "renderer": {
+          "default": "ffmpeg",
+          "enum": [
+            "manim",
+            "ffmpeg"
+          ],
+          "title": "Renderer",
+          "type": "string"
+        },
+        "visual_prompt": {
+          "maxLength": 300,
+          "minLength": 3,
+          "title": "Visual Prompt",
+          "type": "string"
+        },
+        "heading": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Heading",
+          "type": "string"
+        },
+        "search_term": {
+          "default": "",
+          "maxLength": 100,
+          "title": "Search Term",
+          "type": "string"
+        },
+        "estimated_cost_usd": {
+          "const": 0,
+          "default": 0,
+          "title": "Estimated Cost Usd",
+          "type": "integer"
+        },
+        "source_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "layout": {
+          "default": "summary",
+          "enum": [
+            "summary",
+            "sequence",
+            "comparison",
+            "cycle"
+          ],
+          "title": "Layout",
+          "type": "string"
+        },
+        "labels": {
+          "default": [],
+          "items": {
+            "maxLength": 48,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Labels",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "narration",
+        "visual",
+        "visual_prompt",
+        "heading"
+      ],
+      "title": "LessonBeat",
+      "type": "object"
+    },
+    "ResearchSource": {
+      "additionalProperties": false,
+      "description": "Reference material for review, never a claim that narration is verified.",
+      "properties": {
+        "id": {
+          "pattern": "^source-[0-9]{2}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "maxLength": 2000,
+          "minLength": 10,
+          "title": "Url",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 3000,
+          "minLength": 20,
+          "title": "Excerpt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "url",
+        "excerpt"
+      ],
+      "title": "ResearchSource",
+      "type": "object"
+    },
+    "StyleContract": {
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "default": 1280,
+          "maximum": 3840,
+          "minimum": 320,
+          "multipleOf": 2,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "default": 720,
+          "maximum": 2160,
+          "minimum": 240,
+          "multipleOf": 2,
+          "title": "Height",
+          "type": "integer"
+        },
+        "fps": {
+          "default": 30,
+          "maximum": 60,
+          "minimum": 12,
+          "title": "Fps",
+          "type": "integer"
+        },
+        "background": {
+          "default": "#101827",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "title": "Background",
+          "type": "string"
+        },
+        "foreground": {
+          "default": "#F3F7FF",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "title": "Foreground",
+          "type": "string"
+        },
+        "accent": {
+          "default": "#55DDCC",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "title": "Accent",
+          "type": "string"
+        },
+        "font": {
+          "default": "DejaVu Sans",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Font",
+          "type": "string"
+        },
+        "audio_lufs": {
+          "default": -16,
+          "maximum": -12,
+          "minimum": -24,
+          "title": "Audio Lufs",
+          "type": "number"
+        },
+        "audio_sample_rate": {
+          "const": 48000,
+          "default": 48000,
+          "title": "Audio Sample Rate",
+          "type": "integer"
+        }
+      },
+      "title": "StyleContract",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "education",
+      "default": "education",
+      "title": "Kind",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "subject": {
+      "maxLength": 300,
+      "minLength": 3,
+      "title": "Subject",
+      "type": "string"
+    },
+    "density": {
+      "enum": [
+        "accessible",
+        "balanced",
+        "detailed"
+      ],
+      "title": "Density",
+      "type": "string"
+    },
+    "length": {
+      "enum": [
+        "short",
+        "standard",
+        "deep"
+      ],
+      "title": "Length",
+      "type": "string"
+    },
+    "style": {
+      "$ref": "#/$defs/StyleContract"
+    },
+    "theme_name": {
+      "maxLength": 60,
+      "minLength": 3,
+      "title": "Theme Name",
+      "type": "string"
+    },
+    "music_mood": {
+      "default": "curious",
+      "enum": [
+        "curious",
+        "warm",
+        "cinematic",
+        "calm"
+      ],
+      "title": "Music Mood",
+      "type": "string"
+    },
+    "voice": {
+      "default": "af_heart",
+      "title": "Voice",
+      "type": "string"
+    },
+    "beats": {
+      "items": {
+        "$ref": "#/$defs/LessonBeat"
+      },
+      "maxItems": 36,
+      "minItems": 1,
+      "title": "Beats",
+      "type": "array"
+    },
+    "cost_ceiling_usd": {
+      "const": 0,
+      "default": 0,
+      "title": "Cost Ceiling Usd",
+      "type": "integer"
+    },
+    "schema_version": {
+      "default": 1,
+      "enum": [
+        1,
+        2
+      ],
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "mode": {
+      "default": "educational",
+      "enum": [
+        "educational",
+        "fun"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "audience": {
+      "default": "general",
+      "enum": [
+        "general",
+        "beginners",
+        "students",
+        "advanced"
+      ],
+      "title": "Audience",
+      "type": "string"
+    },
+    "sources": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ResearchSource"
+      },
+      "maxItems": 3,
+      "title": "Sources",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "subject",
+    "density",
+    "length",
+    "style",
+    "theme_name",
+    "beats"
+  ],
+  "title": "LessonPlan",
+  "type": "object"
+}

@@ -1,6 +1,9 @@
 import uuid
+import json
+import math
 from django.conf import settings
 from django.db import models
+from django.utils.functional import cached_property
 
 
 class VideoJob(models.Model):
@@ -40,9 +43,36 @@ class VideoJob(models.Model):
 
     @property
     def total_duration(self):
+        if self.actual_duration is not None:
+            return self.actual_duration
         if self.storyboard.get("kind") == "education":
             return sum(len(beat["narration"].split()) for beat in self.storyboard["beats"]) / 2.5
         return sum(s["duration"] for s in self.storyboard["scenes"])
+
+    @cached_property
+    def output_manifest(self):
+        if self.status != "complete":
+            return {}
+        path = settings.DATA_DIR / "web_jobs" / str(self.id) / f"run-{self.attempts}" / "manifest.json"
+        try:
+            manifest = json.loads(path.read_text())
+            return manifest if isinstance(manifest, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    @cached_property
+    def actual_duration(self):
+        try:
+            duration = float(self.output_manifest["output"]["format"]["duration"])
+            return duration if math.isfinite(duration) and duration > 0 else None
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    @property
+    def video_type(self):
+        if self.storyboard.get("kind") != "education":
+            return "Animation"
+        return "Fun explainer" if self.storyboard.get("mode") == "fun" else "Educational video"
 
     @property
     def scene_count(self):
@@ -65,4 +95,11 @@ class RenderReservation(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     job_id = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class PlanningReservation(models.Model):
+    """Reserve a bounded planning request even when no draft is produced."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
