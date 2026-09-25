@@ -3,6 +3,7 @@ import json
 import logging
 import tempfile
 import zipfile
+from copy import deepcopy
 from datetime import timedelta
 from django.conf import settings
 from django.contrib import messages
@@ -18,6 +19,8 @@ from django.views.decorators.http import require_POST
 from cinetra.cli import digest
 from cinetra.contracts import Storyboard
 from cinetra.education import LessonPlan, plan_lesson
+from cinetra.visual_plan import VisualPlan
+from cinetra.visual_director import VisualPlanningError, recipe_actions
 from cinetra.nim import NIMClient, NIMError
 from cinetra.research import lookup_sources
 from .forms import LessonForm, ProjectForm, SigninForm, SignupForm, LESSON_AUDIENCES, LESSON_VOICES
@@ -27,6 +30,16 @@ from .services import job_directory, make_board
 
 
 logger = logging.getLogger(__name__)
+
+VISUAL_CHOICES = (
+    ("scatter", "Animated data and decision boundaries"), ("feature_space", "Feature-space transformation"),
+    ("bars", "Animated numerical comparison"), ("orbit", "Orbit and motion"), ("wave", "Propagating wave"),
+    ("network", "Connected nodes and moving signals"), ("process", "Objects moving through stages"),
+    ("comparison", "Illustrated comparison"), ("image", "Licensed image with motion"),
+    ("illustration", "Original illustration with camera motion"),
+    ("cutout", "Transparent object animation"), ("kinetic", "Brief animated text"),
+    ("generated", "Custom animation (experimental)"),
+)
 
 _PLANNING_MESSAGES = {
     "timeout": "AI drafting took too long to respond. Try again, or add your own narration to continue.",
@@ -227,7 +240,13 @@ def lesson_create(request):
                                    script=data["script"], density=data["density"],
                                    length=data["length"], client=client,
                                    mode=data["mode"], audience=data["audience"], voice=data["voice"],
-                                   sources=tuple(sources))
+                                   sources=tuple(sources), animated=True)
+            except VisualPlanningError as exc:
+                saved = request.POST.copy()
+                saved["script"] = exc.script
+                form = LessonForm(saved)
+                form.is_valid()
+                form.add_error(None, "Your narration is saved below, but its visual design is incomplete. Try planning again to design the scenes; no slide-only substitute was created.")
             except Exception as exc:
                 form.add_error(None, _planning_failure(exc))
             else:
@@ -253,6 +272,8 @@ def job_detail(request, pk):
         return render(request, "site/lesson_job.html", {"job": job, "plan": job.storyboard, "credits": credits,
                                                       "audience_label": dict(LESSON_AUDIENCES).get(job.storyboard.get("audience", "general")),
                                                       "voice_label": dict(LESSON_VOICES).get(job.storyboard.get("voice", "af_heart"), "English narrator"),
+                                                      "visual_choices": VISUAL_CHOICES,
+                                                      "card_scene_count": sum(beat.get("actual_renderer") == "local_card" for beat in job.output_manifest.get("beats", [])),
                                                       "review_hash": digest(LessonPlan.model_validate(job.storyboard))})
     return render(
         request,
@@ -307,6 +328,37 @@ def edit_beat(request, pk, index):
         raise Http404
     beat = plan["beats"][index]
     previous_narration = beat["narration"]
+    if plan["schema_version"] == 3:
+        for field in ("narration", "heading"):
+            beat[field] = request.POST.get(field, "").strip()
+        raw = beat["visual_plan"]
+        raw["kind"] = request.POST.get("recipe", raw["kind"])
+        raw["focus"] = request.POST.get("focus", raw["focus"])
+        raw["labels"] = [line.strip() for line in request.POST.get("visual_labels", "").splitlines() if line.strip()]
+        raw["asset_query"] = request.POST.get("search_term", "").strip()
+        raw["image_prompt"] = request.POST.get("image_prompt", raw.get("image_prompt", "")).strip()
+        try:
+            raw["values"] = [float(value.strip()) for value in request.POST.get("values", "").split(",") if value.strip()]
+            if raw["kind"] == "generated":
+                raw["actions"] = [line.strip() for line in request.POST.get("actions", "").splitlines() if line.strip()]
+                beat["visual_prompt"] = request.POST.get("visual_prompt", "").strip()
+            else:
+                raw["actions"] = recipe_actions(raw["kind"], raw["focus"])
+                beat["visual_prompt"] = ". ".join(raw["actions"])[:300]
+            recipe = VisualPlan.model_validate(raw)
+            beat["visual_plan"] = recipe.model_dump(mode="json")
+            beat["renderer"] = recipe.engine
+            beat["visual"] = recipe.kind if recipe.kind in ("image", "cutout") else "diagram"
+            beat["search_term"] = recipe.asset_query
+            if previous_narration != beat["narration"]:
+                beat["source_ids"] = []
+            validated = LessonPlan.model_validate(plan)
+        except (ValueError, KeyError):
+            messages.error(request, "Check the visual recipe, labels, values and narration. Image scenes need a short concrete search query; custom scenes need two to four actions.")
+        else:
+            VideoJob.objects.filter(pk=job.pk, status="draft").update(storyboard=validated.model_dump(mode="json"), updated_at=timezone.now())
+            messages.success(request, "Narration and visual scene updated.")
+        return redirect("job", pk=job.pk)
     previous_visual, previous_renderer = beat["visual"], beat["renderer"]
     for field in ("narration", "heading", "visual", "visual_prompt", "search_term"):
         beat[field] = request.POST.get(field, "").strip()
@@ -345,6 +397,26 @@ def edit_beat(request, pk, index):
         ):
             messages.success(request, "Beat updated.")
     return redirect("job", pk=job.pk)
+
+
+@login_required
+@require_POST
+@serialized_job_mutation
+def revise_lesson(request, pk):
+    """A revision is a new draft; an existing approval is never reopened."""
+    original = own_job(request, pk)
+    if (original.status not in ("failed", "cancelled", "complete") or
+            original.storyboard.get("kind") != "education" or
+            original.storyboard.get("schema_version") != 3):
+        return HttpResponse("Only a finished or stopped animated lesson can be revised here.", status=409)
+    if request.user.video_jobs.count() >= 100:
+        messages.error(request, "Your studio holds 100 projects. Delete an older project before creating a revision.")
+        return redirect("job", pk=original.pk)
+    LessonPlan.model_validate(original.storyboard)
+    revision = VideoJob.objects.create(user=request.user, title=original.title,
+                                       storyboard=deepcopy(original.storyboard))
+    messages.success(request, "A new draft is ready. Edit its scenes, then review and approve the new version.")
+    return redirect("job", pk=revision.pk)
 
 
 @login_required

@@ -5,8 +5,6 @@ import html
 import json
 import math
 import re
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,10 +16,9 @@ from .education import LessonPlan
 from .captions import CaptionTrack, caption_cues
 from .media import probe
 from .process import run_captured
+from .assets import licensed_image
 
 
-USER_AGENT = "Cinetra/0.2 (educational video tool; https://github.com/Mohamed-Yossri/cinetra)"
-ALLOWED_LICENSES = {"Public domain", "CC0", "CC BY 4.0", "CC BY 3.0"}
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
@@ -58,82 +55,6 @@ def _fit_text(draw, text, width, height, *, size=52, minimum=22, bold=False):
         if len(lines) * leading <= height:
             return font, lines, leading
     raise ValueError("Text cannot fit inside its safe visual area")
-
-
-class _CommonsRedirects(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        parsed = urllib.parse.urlsplit(newurl)
-        if parsed.scheme != "https" or parsed.hostname not in ("commons.wikimedia.org", "upload.wikimedia.org"):
-            raise ValueError("Image redirect left Wikimedia")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def licensed_image(query: str, destination: Path, *, transparent=False) -> dict | None:
-    """Fetch only an image with known reuse terms; record original file provenance."""
-    specific_terms = [word.lower() for word in re.findall(r"[A-Za-z]{3,}", query)]
-    if transparent and len(specific_terms) < 2:
-        return None
-    params = {
-        "action": "query", "generator": "search", "gsrsearch": query + (" transparent png filetype:bitmap" if transparent else " filetype:bitmap"),
-        "gsrnamespace": 6, "gsrlimit": 8, "prop": "imageinfo",
-        "iiprop": "url|extmetadata|mime", "iiurlwidth": 1600, "format": "json",
-    }
-    url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
-    try:
-        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        opener = urllib.request.build_opener(_CommonsRedirects())
-        with opener.open(request, timeout=12) as response:
-            raw = response.read(512_001)
-        if len(raw) > 512_000:
-            return None
-        pages = json.loads(raw).get("query", {}).get("pages", {})
-        for page in sorted(pages.values(), key=lambda page: page.get("index", 999)):
-            info = page.get("imageinfo", [{}])[0]
-            if transparent and any(word in page.get("title", "").lower() for word in ("logo", "seal", "emblem", "icon")):
-                continue
-            if transparent and not all(term in page.get("title", "").lower() for term in specific_terms):
-                continue
-            license_name = html.unescape(info.get("extmetadata", {}).get("LicenseShortName", {}).get("value", ""))
-            accepted_mimes = ("image/png",) if transparent else ("image/jpeg", "image/png", "image/webp")
-            if license_name not in ALLOWED_LICENSES or info.get("mime") not in accepted_mimes:
-                continue
-            source = info.get("thumburl") or info.get("url")
-            if not source or not source.startswith("https://upload.wikimedia.org/"):
-                continue
-            req = urllib.request.Request(source, headers={"User-Agent": USER_AGENT})
-            with opener.open(req, timeout=20) as response:
-                data = response.read(10_000_001)
-            if len(data) > 10_000_000:
-                continue
-            destination.write_bytes(data)
-            with Image.open(destination) as picture:
-                if picture.width * picture.height > 25_000_000:
-                    continue
-                picture.verify()
-            with Image.open(destination) as picture:
-                if min(picture.size) < 400:
-                    continue
-                if transparent:
-                    if picture.mode not in ("RGBA", "LA", "P"):
-                        continue
-                    alpha = picture.convert("RGBA").getchannel("A")
-                    if alpha.getextrema()[0] > 160:
-                        continue
-            description_url = info.get("descriptionurl", "")
-            license_url = info.get("extmetadata", {}).get("LicenseUrl", {}).get("value", "")
-            if not description_url.startswith("https://commons.wikimedia.org/wiki/"):
-                continue
-            license_link = urllib.parse.urlsplit(license_url)
-            if license_link.scheme not in ("https", "http") or license_link.hostname not in ("creativecommons.org", "www.creativecommons.org"):
-                license_url = description_url
-            return {"title": page["title"], "url": description_url, "license": license_name,
-                    "license_url": license_url, "download_url": source,
-                    "sha256": hashlib.sha256(data).hexdigest(),
-                    "artist": html.unescape(re.sub("<[^>]+>", "", info.get("extmetadata", {}).get("Artist", {}).get("value", ""))),
-                    "modifications": "Resized, cropped or animated for the video"}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, Image.DecompressionBombError):
-        return None
-    return None
 
 
 def _hex(value):
@@ -275,6 +196,10 @@ def synthesize_voice(plan: LessonPlan, directory: Path) -> list[NarrationAudio]:
         # Quantize the visual tail to the frame clock before encoding. Captions
         # always stop at the end of speech, not at the end of that tail.
         visual_duration = math.ceil((spoken + .45) * plan.style.fps) / plan.style.fps
+        if plan.schema_version == 3:
+            # Short hooks are valid narration. The trusted animation engines
+            # need a two-second timeline; pad silence without changing speech.
+            visual_duration = max(2.0, visual_duration)
         result.append(NarrationAudio(wav, spoken, visual_duration, track, peak, rms))
     return result
 
@@ -335,7 +260,16 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
         if on_progress:
             on_progress(index, len(plan.beats), f"Rendering visual {index + 1} of {len(plan.beats)}…")
         photo = directory / f"asset-{index:02d}.img"
-        source = licensed_image(beat.search_term, photo, transparent=beat.visual == "cutout") if beat.visual in ("image", "cutout") else None
+        asset_query = beat.visual_plan.asset_query if beat.visual_plan else beat.search_term
+        if beat.visual_plan and beat.visual_plan.kind == "illustration":
+            from .illustrations import generate_illustration
+            from .visual_runtime import VisualRenderError
+            try:
+                source = generate_illustration(beat.visual_plan.image_prompt, plan.style, photo)
+            except Exception as exc:
+                raise VisualRenderError(beat.id, "The approved illustration could not be generated on the studio GPU. No slide substitute was published.") from exc
+        else:
+            source = licensed_image(asset_query, photo, transparent=beat.visual == "cutout") if beat.visual in ("image", "cutout") else None
         if source:
             sources.append({"beat": beat.id, **source})
         else:
@@ -343,12 +277,20 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
             if beat.visual in ("image", "cutout"):
                 missing_assets += 1
         card, icon = directory / f"card-{index:02d}.png", directory / f"icon-{index:02d}.png"
-        draw_beat(plan, beat, index, photo if beat.visual == "image" else None, card, icon)
-        if beat.visual == "cutout" and photo:
+        if not beat.visual_plan:
+            draw_beat(plan, beat, index, photo if beat.visual == "image" else None, card, icon)
+        if not beat.visual_plan and beat.visual == "cutout" and photo:
             _prepare_cutout(photo, icon)
         clip = directory / f"clip-{index:02d}.mp4"
         manim_source, fallback_reason, renderer_used = None, "", "local_card"
-        if beat.layout != "summary":
+        motion = None
+        if beat.visual_plan:
+            from .visual_runtime import render_visual
+            manim_source, renderer_used, motion = render_visual(
+                beat, plan.style, duration, directory / "visuals" / beat.id,
+                asset=photo, diagram_client=diagram_client,
+            )
+        elif beat.layout != "summary":
             from .lesson_motion import render_layout
             try:
                 manim_source = render_layout(beat, plan.style, duration, directory / "motion" / beat.id)
@@ -359,7 +301,7 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
             fallback_reason = "Diagram generation unavailable; used an explanatory card."
         elif beat.renderer == "manim" and not 2 <= duration <= 60:
             fallback_reason = "Narration falls outside the supported diagram duration."
-        if beat.layout == "summary" and beat.renderer == "manim" and diagram_client is not None and 2 <= duration <= 60:
+        if not beat.visual_plan and beat.layout == "summary" and beat.renderer == "manim" and diagram_client is not None and 2 <= duration <= 60:
             from .contracts import SceneSpec
             from .manim_backend import ManimRenderer
 
@@ -405,6 +347,8 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
             "caption_method": narration.captions.method, "caption_reason": narration.captions.reason,
             "narration_peak": narration.peak, "narration_rms": narration.rms,
             "source_ids": list(beat.source_ids),
+            "visual_recipe": beat.visual_plan.kind if beat.visual_plan else "legacy",
+            "motion_check": motion,
         })
         cursor += actual_duration
     if on_progress:
@@ -424,7 +368,7 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
     (directory / "captions.vtt").write_text("WEBVTT\n\n" + "\n".join(vtt_subtitles), encoding="utf-8")
     credits = [f"{plan.title}\nImage credits — keep these with published copies.\n"]
     for asset in sources:
-        credits.append("\n".join((asset["title"], "Creator: " + asset["artist"], asset["url"],
+        credits.append("\n".join((asset["title"], "Creator: " + asset["artist"], asset.get("credit", ""), asset["url"],
                                   asset["license"] + " — " + asset["license_url"], asset["modifications"])))
     if not sources:
         credits.append("No third-party images were used. Visuals were created locally.")
@@ -450,6 +394,11 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
         "output": output_info, "beats": beat_reports, "mode": plan.mode,
         "references": [source.model_dump(mode="json") for source in plan.sources],
         "approved_plan_sha256": digest(plan), "sha256": output_hash,
+        "visual_quality": {
+            "policy": "required_visuals_no_card_substitution" if plan.schema_version == 3 else "legacy_fallbacks_allowed",
+            "animated_scenes": sum(bool(report["motion_check"]) for report in beat_reports),
+            "card_scenes": sum(report["actual_renderer"] == "local_card" for report in beat_reports),
+        },
     }, indent=2), encoding="utf-8")
     return output
 

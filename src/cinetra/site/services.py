@@ -8,6 +8,7 @@ from cinetra.contracts import SceneSpec, StyleContract, Storyboard
 from cinetra.education import LessonPlan
 from cinetra.education_media import render_lesson
 from cinetra.nim import NIMClient
+from cinetra.visual_runtime import VisualRenderError
 from .models import VideoJob
 
 logger = logging.getLogger(__name__)
@@ -84,7 +85,12 @@ def execute_job(job):
 
         if education:
             try:
-                diagram_client = NIMClient(max_calls=8) if any(beat.renderer == "manim" for beat in board.beats) else None
+                needs_generation = any(
+                    beat.visual_plan.kind == "generated" if beat.visual_plan else beat.renderer == "manim"
+                    for beat in board.beats
+                )
+                diagram_client = (NIMClient(max_calls=8, timeout=45, planning=True, max_attempts=1)
+                                  if needs_generation else None)
             except RuntimeError:
                 diagram_client = None
             output = render_lesson(board, run, on_progress=progress, diagram_client=diagram_client)
@@ -105,6 +111,12 @@ def execute_job(job):
             fallback_count=fallback_count,
             llm_calls=manifest["llm_calls"],
             updated_at=timezone.now(),
+        )
+    except VisualRenderError as exc:
+        logger.warning("Required visual failed for job %s scene %s", job.id, exc.beat_id)
+        VideoJob.objects.filter(pk=job.pk).update(
+            status="failed", stage="An essential visual needs attention.",
+            error=str(exc), updated_at=timezone.now(),
         )
     except Exception:
         logger.exception("Render failed for job %s", job.id)

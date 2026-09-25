@@ -143,12 +143,34 @@ def test_legacy_lesson_approval_hash_remains_valid():
         beat.pop("source_ids")
         beat.pop("layout")
         beat.pop("labels")
+        beat.pop("visual_plan")
     original_json = json.dumps(legacy, ensure_ascii=False, separators=(",", ":"))
     loaded = LessonPlan.model_validate(legacy)
     assert digest(loaded) == hashlib.sha256(original_json.encode()).hexdigest()
     legacy["mode"] = "fun"
     with pytest.raises(ValueError, match="version 2"):
         LessonPlan.model_validate(legacy)
+
+
+def test_version_two_approval_hash_excludes_new_recipe_default():
+    import hashlib
+    import json
+
+    plan = plan_lesson(title="Moon", subject="Moon orbit", script=SCRIPT,
+                       density="accessible", length="short", animated=False)
+    original = plan.model_dump(mode="json")
+    for beat in original["beats"]:
+        beat.pop("visual_plan")
+    original_json = json.dumps(original, ensure_ascii=False, separators=(",", ":"))
+    loaded = LessonPlan.model_validate(original)
+    assert loaded.schema_version == 2
+    assert digest(loaded) == hashlib.sha256(original_json.encode()).hexdigest()
+    changed = loaded.model_dump(mode="json")
+    changed["beats"][0]["visual_plan"] = {
+        "kind": "orbit", "actions": ["Introduce the central body", "Move the orbiting body"],
+    }
+    with pytest.raises(ValueError, match="version 3"):
+        LessonPlan.model_validate(changed)
 
 
 def test_reviewed_layout_uses_trusted_motion_and_is_hashed():
@@ -210,3 +232,37 @@ def test_webvtt_preserves_literal_markup_and_timestamps_in_narration():
     cue = _caption_block(1, 0, 2.5, text, webvtt=True)
     assert "00:00:00.000 --> 00:00:02.500" in cue
     assert "&lt;b&gt;literal&lt;/b&gt; &amp;amp; 12:00:00,100" in cue
+
+
+@pytest.mark.parametrize("version", [2, 3])
+def test_short_hook_keeps_speech_and_caption_timing_while_v3_pads_visual_tail(tmp_path, monkeypatch, version):
+    import math
+    import sys
+    from types import SimpleNamespace
+    import numpy as np
+    import soundfile as sf
+    from cinetra import education_media
+
+    model_dir = tmp_path / "data/models/kokoro"
+    model_dir.mkdir(parents=True)
+    (model_dir / "kokoro-v1.0.onnx").touch()
+    (model_dir / "voices-v1.0.bin").touch()
+    monkeypatch.setattr(education_media, "__file__", str(tmp_path / "src/cinetra/education_media.py"))
+    waveform = (.2 * np.sin(np.arange(12000) * .05)).astype(np.float32)
+
+    class Voice:
+        def __init__(self, *args):
+            self.tokenizer = SimpleNamespace(phonemize=lambda text, **kwargs: text)
+        def create(self, text, **kwargs):
+            assert text == "Look closer."
+            return waveform, 24000
+
+    monkeypatch.setitem(sys.modules, "kokoro_onnx", SimpleNamespace(Kokoro=Voice))
+    item = SimpleNamespace(schema_version=version, style=SimpleNamespace(fps=30), voice="af_heart",
+                           beats=[SimpleNamespace(id="beat-01", narration="Look closer.")])
+    result = education_media.synthesize_voice(item, tmp_path)[0]
+    assert result.spoken_duration == .5
+    assert result.visual_duration == (2 if version == 3 else math.ceil(.95 * 30) / 30)
+    assert max(cue.end for cue in result.captions.cues) <= .5
+    samples, rate = sf.read(result.path)
+    assert len(samples) == len(waveform) and rate == 24000

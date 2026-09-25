@@ -11,6 +11,10 @@ const result = await renderVideo({
     workers: 1,
     logProgress: true,
     projectSettings: {
+      // The 0.11 WASM encoder reads the project's default FPS instead of this
+      // runtime FPS. FFmpeg honors the approved clock, preventing short exports
+      // from becoming a long freeze when the compositor normalizes their length.
+      exporter: { name: "@revideo/core/ffmpeg", options: { format: "mp4" } },
       size: { x: spec.style.width, y: spec.style.height },
       fps: spec.style.fps,
       background: spec.style.background,

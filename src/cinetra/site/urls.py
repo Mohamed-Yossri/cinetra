@@ -23,6 +23,7 @@ urlpatterns = [
     path("studio/<uuid:pk>/", views.job_detail, name="job"),
     path("studio/<uuid:pk>/scene/<int:index>/", views.edit_scene, name="edit_scene"),
     path("studio/<uuid:pk>/beat/<int:index>/", views.edit_beat, name="edit_beat"),
+    path("studio/<uuid:pk>/revise/", views.revise_lesson, name="revise_lesson"),
     path("studio/<uuid:pk>/approve/", views.approve, name="approve"),
     path("studio/<uuid:pk>/status/", views.status, name="status"),
     path("studio/<uuid:pk>/cancel/", views.cancel, name="cancel"),

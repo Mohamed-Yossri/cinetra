@@ -4,11 +4,26 @@
 <div class="page-top"><a class="breadcrumb" href="{% url 'dashboard' %}">← MY STUDIO</a><span class="pill status-{{ job.status }}">{{ job.get_status_display }}</span></div>
 <div class="page-heading"><div><h1>{{ job.title }}</h1><p>{{ job.video_type }} · {{ job.scene_count }} visual beats · {% if not job.actual_duration %}about {% endif %}{{ job.total_duration|floatformat:0 }} seconds · 16:9</p></div><a class="button secondary small" href="{% url 'storyboard' job.pk %}">↓ Download plan</a></div>
 {% if job.status == "complete" %}
+  {% if card_scene_count %}<div class="notice error"><h3>This export lost its intended visuals.</h3><p>{{ card_scene_count }} scene{{ card_scene_count|pluralize }} used basic fallback cards. New video plans require their animations and images to render instead of silently substituting slides.</p>
+    <form action="{% url 'lesson_create' %}" method="post">{% csrf_token %}
+      <input type="hidden" name="title" value="{{ plan.title }}"><input type="hidden" name="subject" value="{{ plan.subject }}">
+      <input type="hidden" name="mode" value="{{ plan.mode }}"><input type="hidden" name="audience" value="{{ plan.audience }}">
+      <input type="hidden" name="density" value="{{ plan.density }}"><input type="hidden" name="length" value="{{ plan.length }}"><input type="hidden" name="voice" value="{{ plan.voice }}">
+      <textarea name="script" hidden>{% for beat in plan.beats %}{{ beat.narration }}{% if not forloop.last %} {% endif %}{% endfor %}</textarea>
+      <button class="button small">Create an animated revision ↗</button>
+      <p><small>Keep this export and create a new storyboard from the same narration. Review it once before rendering.</small></p>
+    </form>
+  </div>{% endif %}
   <div class="result-layout"><section class="video-panel"><video controls preload="metadata" src="{% url 'video' job.pk %}" aria-label="{{ job.title }}"><track kind="captions" src="{% url 'captions_vtt' job.pk %}" srclang="en" label="English captions"></video></section><aside class="panel result-info"><span class="eyebrow">READY TO REVIEW</span><h2>Your video is ready.</h2><p>Check the facts, visuals, pronunciation and audio balance before publishing.</p><a class="button full" href="{% url 'video' job.pk %}?download=1">Download MP4 <span>↓</span></a><a class="text-link" href="{% url 'download_bundle' job.pk %}">Download video + credits bundle ↗</a><a class="text-link" href="{% url 'captions' job.pk %}">Download captions ↗</a><a class="text-link" href="{% url 'manifest' job.pk %}">Image credits &amp; video details ↗</a><div class="result-specs"><span>MP4</span><span>English narration</span><span>16:9 widescreen</span></div></aside></div>
 {% elif job.is_active %}
   <section class="render-state panel" data-status-url="{% url 'status' job.pk %}" data-current-status="{{ job.status }}"><div class="spinner-orbit" aria-hidden="true"><span></span></div><span class="eyebrow">MAKING YOUR VIDEO</span><h2>Voice and visuals are coming together.</h2><p id="render-stage" aria-live="polite">{{ job.stage }}</p><div class="progress-track"><div id="render-progress" style="width:{{ job.progress }}%"></div></div><small>You can leave this page and return later.</small>{% if job.status == "queued" %}<form action="{% url 'cancel' job.pk %}" method="post">{% csrf_token %}<button class="text-button">Cancel queued render</button></form>{% endif %}</section>
 {% elif job.status == "failed" or job.status == "cancelled" %}
   <div class="notice error"><h3>This render needs another take.</h3><p>{{ job.error|default:'Your approved plan is saved.' }}</p><form action="{% url 'approve' job.pk %}" method="post">{% csrf_token %}<button class="button small">Retry approved plan ↗</button></form></div>
+{% endif %}
+{% if plan.schema_version == 3 %}
+  {% if job.status == "failed" or job.status == "cancelled" or job.status == "complete" %}
+    <section class="panel"><h2>Refine this video</h2><p>Create a draft with this narration and storyboard, edit the scenes, then review it before rendering.</p><form action="{% url 'revise_lesson' job.pk %}" method="post">{% csrf_token %}<button class="button secondary small">Edit a new version</button></form></section>
+  {% endif %}
 {% endif %}
 <div class="review-layout">
   <section>
@@ -17,19 +32,40 @@
       <article class="scene-card"><div class="scene-number">{{ forloop.counter|stringformat:'02d' }}</div><div class="scene-content">
         <div class="scene-card-top"><h3>{{ beat.heading }}</h3><span class="pill">{% if beat.visual == 'cutout' %}Pop-up object{% elif beat.visual == 'image' %}Moving image{% else %}{{ beat.visual|title }}{% endif %}</span></div>
         <p class="lesson-narration">“{{ beat.narration }}”</p><p><b>On screen:</b> {{ beat.visual_prompt }}</p>
-        <p><b>Visual structure:</b> {{ beat.layout|default:'summary'|title }}</p>
-        {% if beat.labels %}<div class="scene-tags" aria-label="On-screen labels">{% for label in beat.labels %}<span>{{ label }}</span>{% endfor %}</div>{% endif %}
+        {% if beat.visual_plan %}
+          <p><b>Animation:</b> {% for value,label in visual_choices %}{% if value == beat.visual_plan.kind %}{{ label }}{% endif %}{% endfor %}</p>
+          <ol>{% for action in beat.visual_plan.actions %}<li>{{ action }}</li>{% endfor %}</ol>
+          {% if beat.visual_plan.labels %}<div class="scene-tags" aria-label="On-screen labels">{% for label in beat.visual_plan.labels %}<span>{{ label }}</span>{% endfor %}</div>{% endif %}
+          {% if beat.visual_plan.asset_query %}<p><b>Image subject:</b> {{ beat.visual_plan.asset_query }}</p>{% endif %}
+          {% if beat.visual_plan.image_prompt %}<p><b>Original illustration:</b> {{ beat.visual_plan.image_prompt }}</p><small>AI-generated conceptual artwork with camera motion.</small>{% endif %}
+          {% if beat.visual_plan.illustrative %}<small>Conceptual illustration. Numerical examples are not measured data.</small>{% endif %}
+        {% else %}
+          <p><b>Visual structure:</b> {{ beat.layout|default:'summary'|title }}</p>
+          {% if beat.labels %}<div class="scene-tags" aria-label="On-screen labels">{% for label in beat.labels %}<span>{{ label }}</span>{% endfor %}</div>{% endif %}
+        {% endif %}
         {% if beat.source_ids %}<div class="beat-references"><span class="muted">Reference material:</span>{% for source in plan.sources %}{% if source.id in beat.source_ids %} <a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>{% endif %}{% endfor %}</div>{% endif %}
         {% if job.status == "draft" %}
           <details class="scene-edit"><summary>Edit narration or visual</summary><form action="{% url 'edit_beat' job.pk forloop.counter0 %}" method="post" class="form-stack">{% csrf_token %}
             <label>Heading<input name="heading" maxlength="80" value="{{ beat.heading }}" required></label>
             <label>Narration<textarea name="narration" maxlength="1000" rows="4" required>{{ beat.narration }}</textarea></label>
+            {% if beat.visual_plan %}
+            <label>Animation type<select name="recipe">{% for value,label in visual_choices %}<option value="{{ value }}" {% if value == beat.visual_plan.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            <label>Emphasis<select name="focus"><option value="{{ beat.visual_plan.focus }}">{{ beat.visual_plan.focus|title }} (current)</option><option value="overview">Overview</option><option value="separate">Separation</option><option value="margin">Margin and nearest points</option><option value="classify">Classify new examples</option><option value="transform">Transformation</option><option value="compare">Comparison</option><option value="flow">Movement and flow</option><option value="reveal">Progressive reveal</option></select></label>
+            <label>On-screen labels<textarea name="visual_labels" rows="4" maxlength="245">{% for label in beat.visual_plan.labels %}{{ label }}{% if not forloop.last %}
+{% endif %}{% endfor %}</textarea></label><small>Up to six short labels. Processes, networks and comparisons need at least two.</small>
+            <label>Image search subject<input name="search_term" maxlength="100" value="{{ beat.visual_plan.asset_query }}" placeholder="A short, concrete subject for image scenes"></label>
+            <label>Original illustration description<textarea name="image_prompt" maxlength="600" rows="3" placeholder="For original illustrations: describe the subject, objects and composition.">{{ beat.visual_plan.image_prompt }}</textarea></label>
+            <label>Chart values (numerical comparisons only)<input name="values" value="{% for value in beat.visual_plan.values %}{{ value }}{% if not forloop.last %}, {% endif %}{% endfor %}" placeholder="One value per label, separated by commas"></label>
+            <details><summary>Custom animation directions</summary><label>What to show<textarea name="visual_prompt" maxlength="300" rows="3">{{ beat.visual_prompt }}</textarea></label><label>Visible actions, one per line<textarea name="actions" rows="4">{% for action in beat.visual_plan.actions %}{{ action }}{% if not forloop.last %}
+{% endif %}{% endfor %}</textarea></label><small>These directions apply to custom animations. Other animation types use the motions described above.</small></details>
+            {% else %}
             <label>Visual type<select name="visual"><option value="diagram" {% if beat.visual == 'diagram' %}selected{% endif %}>Diagram</option><option value="image" {% if beat.visual == 'image' %}selected{% endif %}>Moving image</option><option value="cutout" {% if beat.visual == 'cutout' %}selected{% endif %}>Pop-up object</option><option value="typography" {% if beat.visual == 'typography' %}selected{% endif %}>Typography</option></select></label>
             <label>What to show<textarea name="visual_prompt" maxlength="300" rows="3" required>{{ beat.visual_prompt }}</textarea></label>
             <label>Visual structure<select name="layout"><option value="summary" {% if not beat.layout or beat.layout == 'summary' %}selected{% endif %}>Summary</option><option value="sequence" {% if beat.layout == 'sequence' %}selected{% endif %}>Sequence</option><option value="comparison" {% if beat.layout == 'comparison' %}selected{% endif %}>Comparison</option><option value="cycle" {% if beat.layout == 'cycle' %}selected{% endif %}>Cycle</option></select></label>
             <label>On-screen labels<textarea name="labels" maxlength="199" rows="4" placeholder="One label per line, up to four">{% for label in beat.labels %}{{ label }}{% if not forloop.last %}
 {% endif %}{% endfor %}</textarea></label><small>Leave empty for a summary. A sequence, comparison or cycle needs two to four labels, each at most 48 characters.</small>
-            <label>Image search term<input name="search_term" maxlength="100" value="{{ beat.search_term }}"></label><button class="button secondary small">Save beat</button>
+            <label>Image search term<input name="search_term" maxlength="100" value="{{ beat.search_term }}"></label>
+            {% endif %}<button class="button secondary small">Save beat</button>
           </form></details>
         {% endif %}
       </div></article>
@@ -41,11 +77,11 @@
   </section>
   <aside class="review-summary panel"><span class="eyebrow">VIDEO DIRECTION</span><h2>{{ job.video_type }}</h2><dl>
     <div><dt>Audience</dt><dd>{{ audience_label }}</dd></div><div><dt>Depth</dt><dd>{{ plan.density|title }}</dd></div><div><dt>Target</dt><dd>{{ plan.length|title }}</dd></div><div><dt>Narrator</dt><dd>{{ voice_label }}</dd></div><div><dt>Visual theme</dt><dd>{{ plan.theme_name }}</dd></div><div><dt>Music mood</dt><dd>{{ plan.music_mood|title }}</dd></div><div><dt>Video API cost</dt><dd class="green">$0.00</dd></div>
-  </dl><p class="fine-print">Review the wording and visual direction. Duration is measured from the narration during rendering. If an image cannot be sourced, a local illustration is used.</p>
+  </dl><p class="fine-print">Review the wording and visible actions. Duration is measured from the narration. {% if plan.schema_version == 3 %}Required animations and images must succeed; failed visuals stop the render instead of becoming slides.{% else %}This older plan permits basic fallback cards when a visual fails.{% endif %}</p>
     {% if job.status == "draft" %}<form method="post" action="{% url 'approve' job.pk %}">{% csrf_token %}<input type="hidden" name="review_hash" value="{{ review_hash }}"><button class="button full">Approve &amp; render <span>→</span></button></form><small class="approval-note">This approves the exact script, voice and visual plan. Rendering then runs unattended.</small>{% endif %}
   </aside>
 </div>
-{% if job.status == "complete" and job.fallback_count %}<div class="notice">{{ job.fallback_count }} diagram{{ job.fallback_count|pluralize }} used a local illustration after repair attempts. Review the visual before publishing.</div>{% endif %}
+{% if job.status == "complete" and job.fallback_count %}<div class="notice">{{ job.fallback_count }} requested diagram{{ job.fallback_count|pluralize }} failed to render in this export.</div>{% endif %}
 {% if job.status == "complete" and credits %}<section class="panel reference-panel"><h2>Image credits</h2><p>These files were resized, cropped or animated for this video. Keep this attribution with any published copy.</p><ul>{% for credit in credits %}<li><a class="text-link" href="{{ credit.url }}" target="_blank" rel="noopener noreferrer">{{ credit.title }}</a> — {{ credit.artist|default:'Creator not listed' }} · <a class="text-link" href="{{ credit.license_url }}" target="_blank" rel="noopener noreferrer">{{ credit.license }}</a></li>{% endfor %}</ul></section>{% endif %}
 {% if not job.is_active %}<form class="delete-form" method="post" action="{% url 'delete' job.pk %}" data-confirm="Delete this project and its video? This cannot be undone.">{% csrf_token %}<button class="text-button danger">Delete project</button></form>{% endif %}
 {% endblock %}
