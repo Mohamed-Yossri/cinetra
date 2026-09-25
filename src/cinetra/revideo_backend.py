@@ -6,6 +6,7 @@ from pathlib import Path
 from .contracts import SceneSpec, StyleContract
 from .media import normalize, validate
 from .process import run_logged
+from .lesson_revideo import _node_executable, _validate_raw_timing
 
 
 class RevideoRenderer:
@@ -25,14 +26,17 @@ class RevideoRenderer:
             json.dumps({"scene": scene_spec.model_dump(), "style": style.model_dump()})
         )
         env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG") if k in os.environ}
+        node = _node_executable()
+        env["PATH"] = str(node.parent) + os.pathsep + env.get("PATH", os.defpath)
         env["DISABLE_TELEMETRY"] = "true"
         run_logged(
-            ["node", "render.mjs", str(spec), str(work)],
+            [str(node), "render.mjs", str(spec), str(work)],
             cwd=project,
             env=env,
             log=work / "render.log",
             timeout=180,
         )
+        _validate_raw_timing(work / "raw.mp4", style, scene_spec.duration)
         clip = normalize(
             work / "raw.mp4", work / "clip.mp4", style, scene_spec.duration
         )

@@ -8,15 +8,15 @@ Code can be edited from a lightweight Windows checkout. Keep model files, infere
 
 ## Current workflow
 
-[Watch the narrated water-cycle demo](examples/cinetra-explainer-demo.mp4) · [Demo captions](examples/cinetra-explainer-demo.vtt). It demonstrates the three trusted layouts with simple labeled nodes and arrows.
+[Watch the narrated SVM demo](examples/cinetra-explainer-demo.mp4) · [Demo captions](examples/cinetra-explainer-demo.vtt). It combines an original illustration, animated mathematical mechanisms and object motion.
 
 1. Enter an idea or an exact narration script. Choose fun/educational tone, audience, depth, length and an English voice.
-2. Review the script, visual routes, motion-layout labels, and available reference material. A bounded Wikipedia lookup attaches up to three excerpts; they are references to check, not a claim that every sentence is verified.
-3. Approve that exact version-2 plan once, including its narration, visual choices, labels and references. Retries retain its original hash and timestamp. A stale review page cannot approve a newer edit.
-4. Local Kokoro voice defines scene timing. Reviewed sequences, comparisons and cycles use trusted animated templates. Freeform diagrams use the capped Manim generator; images and cutouts use the existing licensed-media route.
+2. Review the script, executable scene types, visible actions, labels, illustration prompts and available reference material. A bounded Wikipedia lookup attaches up to three excerpts; these need review and do not verify every sentence.
+3. Approve that exact version-3 plan once. Narration, visual recipes, parameters, image prompts and references belong to its hash. Retries retain the original hash and timestamp. A stale review page cannot approve a newer edit.
+4. Local Kokoro voice defines scene timing. Manim animates mathematical mechanisms; Revideo animates objects, signals, licensed images and original local illustrations. An essential visual failure stops the export; new plans never silently become fallback slides.
 5. Download MP4 or a package containing video, captions, full image credits, factual references and a manifest recording what actually rendered. Keep the image credits with published copies.
 
-The original animation workflow and version-1 approvals remain compatible. No paid video adapter or new large model is installed.
+The original animation workflow and version-1/version-2 approvals remain compatible. Older card-based exports are labeled on their result page and can start a new animated revision without changing the original approval. No paid video adapter is installed.
 
 ## Website
 
@@ -42,21 +42,41 @@ See [reuse research](docs/reuse-research.md) for the existing projects and compo
 
 ## Educational pipeline
 
-Authored wording and its order are preserved; whitespace is normalized when splitting beats. For an idea-only request, NIM drafts narration using the selected tone/depth and available reference excerpts. A second bounded request proposes a palette, music mood, visual route, source associations and reviewed labels. Sequences, comparisons and cycles render from trusted Manim templates without additional API calls. At most two freeform diagrams use the isolated generator and repair loop. Other beats use clean cards, licensed Wikimedia images with movement confined to the image area, and transparent pop-up objects. Failed diagrams become neutral explanatory cards instead of invented mechanisms. The manifest records the actual renderer, timing, fallback reason and references for each beat.
+Authored wording and order are preserved; whitespace is normalized when splitting beats. For an idea-only request, NIM drafts narration. A second bounded request directs executable scenes, palette, music mood and source associations:
+
+- Trusted Manim: classification points and margins, radial feature-space lifting, explicit-value charts, orbits and waves. These illustrative mechanisms need no rendering API calls and have no two-scene limit.
+- Trusted Revideo: moving signals, objects traveling through processes, schematic comparisons, brief kinetic text, photographs and transparent objects. Its FFmpeg exporter preserves the approved frame clock; raw timing is checked before normalization.
+- Licensed images: bounded Wikimedia Commons search/download, validated rasters and full credits. A cutout requires an actually transparent image.
+- Original illustrations: pinned local Z-Image-Turbo on the L4, followed by Revideo camera motion and labels. At most two per plan. These are labeled AI illustrations, not factual photographs or generated moving video. Exact cached images are reused on retry.
+- Custom mechanisms: isolated generated Manim with two bounded attempts per scene, at most four scenes, and eight total NIM HTTP attempts. Essential failures stop; no title-card substitute is published.
+
+Every new scene has a central-frame motion check. This rejects static output but does not establish scientific accuracy, relevance or professional animation quality. The manifest records actual renderers, motion evidence, timing, sources and approved-plan hash. Recognized mathematical topics can use local recipes during a planning outage; unknown topics retain narration and request a complete visual design.
 
 Install the Kokoro model files on a fresh machine before rendering lessons:
 
 ```bash
 scripts/setup-education.sh
+scripts/setup-revideo.sh
+# Optional on a fresh Linux GPU host; large downloads belong on Lightning only:
+scripts/setup-illustrations.sh
 ```
 
 Model files stay in ignored `data/models/` on Lightning. English voice choices are Heart, Bella and Michael. Measured narration determines frame-quantized visual durations; measured encoded clip durations determine the joined timeline. Kokoro phoneme timing is used for phrase captions only when the full phoneme mapping matches exactly. Otherwise timing is explicitly marked `estimated_text_proportion` in the manifest. This is not independent word-level forced alignment. Audio checks reject non-finite, silent or clipped narration. Background music remains a locally generated procedural instrumental bed; arbitrary generated image cutouts and learned music models are optional future experiments.
 
-To reproduce the included educational motion benchmark on Lightning without network or AI calls, review the printed plan, then run with `--approve` and a fresh output directory. The [quality review](docs/quality-review.md#executed-render-evidence) records the measured output and its limits.
+Image inference uses a separate `data/illustration-env` and releases GPU memory when finished. Set `CINETRA_ILLUSTRATION_HOME` when isolated tests should use the installed runtime. Background removal and learned music remain future work.
+
+To reproduce the older educational motion benchmark on Lightning without network or AI calls, review the printed plan, then run with `--approve` and a fresh output directory. The [quality review](docs/quality-review.md#executed-render-evidence) records the measured output and its limits.
 
 ```bash
 .venv/bin/python scripts/render-benchmark.py --output data/benchmark
 .venv/bin/python scripts/render-benchmark.py --output data/benchmark --approve
+```
+
+The new mixed-renderer SVM benchmark uses an original illustration, Manim geometry and Revideo object motion. It requires the installed local illustration model but makes no NIM calls:
+
+```bash
+.venv/bin/python scripts/render-visual-benchmark.py --output data/visual-benchmark
+.venv/bin/python scripts/render-visual-benchmark.py --output data/visual-benchmark --approve
 ```
 
 ## Rendering engine
@@ -107,7 +127,7 @@ Eight HTTP attempts per job by default (`render --max-calls 8`), including faile
 
 - Strict Pydantic scene/style contracts and the shared `render(scene_spec, style) -> Path` protocol.
 - Per-attempt source, logs, three sampled frames, bounds findings, and per-scene reports. A report marks any fallback explicitly.
-- By default, up to three generated Manim attempts, then a known-good title template for legacy scenes. Lessons use explanatory cards when their generated diagram cannot be used. LLM/network errors also lead toward these bounded fallbacks.
+- Legacy scenes preserve their bounded fallback behavior. Version-3 website plans stop when an essential visual fails.
 - A blank-frame heuristic at 20%, 50%, and 80%; object bounds checked during animation and at completion; duration, dimensions and FPS checks. Vision receives error context and a sampled image when a render exists. These are engineering checks, not a proof of semantic correctness or exhaustive visual QA.
 - Generated code runs under Linux bubblewrap with no network, no credentials, read-only Python/system libraries and only its sandbox subdirectory writable, plus CPU/memory/file-size limits and a wall timeout. Parent logs and normalized outputs stay outside that directory. Artifact extraction rejects symlinks and oversized files; raw media probing and normalization use a fresh sandbox. The Manim path fails closed if isolation cannot start. Aggregate container/cgroup quotas remain necessary before public multi-tenant use.
 - Resolution, FPS, aspect ratio, background and encoded output format are normalized. Fonts/palette are provided to generation and template defaults; generated code can still choose nonconforming styling. Font/color compliance is not yet a comprehensive validator.
@@ -126,7 +146,7 @@ Tests exercise real Manim/FFmpeg and Kokoro renders, compile/blank/clipped failu
 
 ## Scope and research
 
-The website has a script-first planner, three trusted motion layouts and bounded reference lookup. Reference excerpts and model-proposed associations require human fact review; Wikimedia images may be illustrative rather than evidence for a claim. Image selection still occurs during rendering, so pre-approval asset previews and selection remain future work. The legacy CLI still wraps short animations. No paid video aggregator, Remotion, or photorealistic image generation is used. Hosting remains the existing Lightning studio.
+The website has a script-first visual director, multiple executable scene recipes and bounded reference lookup. References and model-proposed associations require human fact review; images may be illustrative rather than evidence. Asset selection/generation happens during rendering, so pre-approval asset previews remain future work. The legacy CLI still wraps short animations. No paid video aggregator or Remotion is used. Hosting remains the existing Lightning studio.
 
 Source patterns inspected before implementation:
 

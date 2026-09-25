@@ -63,7 +63,9 @@ class NIMClient:
     _lock = threading.Lock()
     _concurrency = threading.BoundedSemaphore(2)
 
-    def __init__(self, max_calls=8, *, timeout=90, max_elapsed=None, planning=False):
+    def __init__(self, max_calls=8, *, timeout=90, max_elapsed=None, planning=False, max_attempts=3):
+        if max_attempts not in (1, 2, 3):
+            raise ValueError("Provider attempts must be between one and three")
         key = os.getenv("NVIDIA_NIM_API_KEY") or os.getenv("NVIDIA_KEY")
         if not key:
             raise NIMError("not_configured")
@@ -81,6 +83,7 @@ class NIMClient:
         # not spend the model's separate request budget.
         self.max_elapsed, self.deadline = max_elapsed, None
         self.planning = planning
+        self.max_attempts = max_attempts
         self.budget_lock = threading.Lock()
 
     def complete(self, prompt, *, image: Path | None = None, vision=False):
@@ -107,7 +110,7 @@ class NIMClient:
             request_options["extra_body"] = {
                 "chat_template_kwargs": {"enable_thinking": False}
             }
-        for attempt in range(3):
+        for attempt in range(self.max_attempts):
             with self.budget_lock:
                 if self.calls >= self.max_calls:
                     raise NIMError("budget")
@@ -149,7 +152,7 @@ class NIMClient:
                 return result
             except (APIConnectionError, APIStatusError) as exc:
                 status = getattr(exc, "status_code", None)
-                if attempt == 2 or self.calls >= self.max_calls or (
+                if attempt == self.max_attempts - 1 or self.calls >= self.max_calls or (
                     status is not None and status not in (408, 429) and status < 500
                 ):
                     raise _provider_failure(exc) from None

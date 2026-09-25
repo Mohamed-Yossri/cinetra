@@ -14,6 +14,40 @@ Return plain Python source only: no Markdown fence, introduction, or explanation
 Use Text and geometric primitives. Keep all objects inside a 0.4-unit safe margin.
 Use the supplied colors and font on EVERY object. Fit text to the frame. No camera/config changes.
 End with visible content. Total animation time must equal requested duration. Tell the visual story, not just a title card.
+
+Geometry must remain correct at EVERY animation frame. Define immutable anchors and
+derive each moving coordinate directly from normalized time alpha (0 to 1).
+Move point-like objects with move_to(position), and update each connected Line with
+put_start_and_end_on(anchor, position) using that SAME computed position. Do not
+rotate a group cumulatively, recover a VGroup angle, or reuse a stale endpoint.
+VGroup has no get_angle() API. Do not move_to(anchor) on a completed mechanism: it
+centers the whole bounding box there and moves the anchor. For an arc around a
+known center use Arc(..., arc_center=center); moving an Arc's bounding box to the
+center does not center the underlying circle there.
+
+Use frame half-width config.frame_width/2 and half-height config.frame_height/2.
+Compute the FULL swept extents first, including body radii, stroke and arrow tips;
+all x coordinates must remain within +/- (half-width - 0.4), all y coordinates
+within +/- (half-height - 0.4). Bound lengths and motion amplitudes to those extents.
+If needed, uniformly shrink and center the mechanism rather than independently
+clamping connected parts. Fill the usable frame with a legible mechanism.
+
+Prefer one continuous UpdateFromAlphaFunc over the actual visible group. An updater
+on an animated ValueTracker is suspended during its own animation; an unrelated
+updater can leave visible objects in the renderer's cached static background.
+Define update_geometry(alpha), add your actual objects to the scene, and use this
+tested scaffold INSIDE construct. scene_duration is the requested number of seconds.
+TIMELINE SCAFFOLD:
+content = VGroup(*self.mobjects)
+self.remove(*self.mobjects)
+self.add(content)
+update_geometry(0)
+self.play(UpdateFromAlphaFunc(content, lambda group, alpha: update_geometry(alpha)), run_time=scene_duration, rate_func=linear)
+update_geometry(1)
+END SCAFFOLD.
+Every update must set positions from the immutable model, not from previous frame
+positions. Keep meaningful changes running through the full timeline, not a brief
+entrance followed by a static wait. Use only actual Manim Community 0.19 APIs.
 """
 
 
@@ -190,13 +224,16 @@ finally:
 
 
 class ManimRenderer:
-    def __init__(self, root: Path, client=None, attempts=3):
+    def __init__(self, root: Path, client=None, attempts=3, *, allow_fallback=True, vision_repair=True):
         if not 1 <= attempts <= 5:
             raise ValueError("Attempts must be between 1 and 5")
         self.root, self.client, self.attempts = root.resolve(), client, attempts
+        self.allow_fallback, self.vision_repair = allow_fallback, vision_repair
 
     def render(self, scene_spec: SceneSpec, style: StyleContract) -> Path:
         scene = scene_spec
+        if scene.mode == "generated" and self.client is None and not self.allow_fallback:
+            raise RuntimeError("Custom animation provider is unavailable")
         root = self.root / scene.id
         root.mkdir(parents=True, exist_ok=True)
         history = []
@@ -208,7 +245,7 @@ class ManimRenderer:
             + style.model_dump_json()
         )
         code = None
-        for attempt in range(self.attempts + 1):
+        for attempt in range(self.attempts + int(self.allow_fallback)):
             is_fallback = (
                 scene.mode == "template"
                 or self.client is None
@@ -267,7 +304,7 @@ class ManimRenderer:
                     raise RuntimeError(
                         f"Deterministic fallback failed: {error}"
                     ) from exc
-                if attempt + 1 < self.attempts:
+                if attempt + 1 < self.attempts and code is not None:
                     try:
                         # A pure duration mismatch has no visual diagnosis to make;
                         # reserve the scarce vision call for actual frame failures.
@@ -275,6 +312,8 @@ class ManimRenderer:
                             diagnosis = "Adjust play/wait run_time values to meet the requested duration exactly."
                         elif "Traceback" in error or "SyntaxError" in error or "TypeError" in error:
                             diagnosis = "Fix the Python/Manim API error in the traceback; preserve the requested visual."
+                        elif not self.vision_repair:
+                            diagnosis = "Fix the reported validation error; preserve the requested visual mechanism."
                         else:
                             diagnosis = self.client.complete(
                                 "Diagnose this Manim failure briefly. " + error[-4000:],
@@ -300,5 +339,8 @@ class ManimRenderer:
                                 "error": type(repair_error).__name__,
                             }
                         )
+                        (root / "report.json").write_text(json.dumps(history, indent=2))
+                        if not self.allow_fallback:
+                            break
                         code = None
-        raise RuntimeError("Unreachable")
+        raise RuntimeError("Custom animation failed its bounded attempts; no fallback was rendered")
