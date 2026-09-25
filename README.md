@@ -97,6 +97,8 @@ The client reads `NVIDIA_KEY` (your Lightning secret) or `NVIDIA_NIM_API_KEY`. K
 - Vision: `meta/llama-3.2-11b-vision-instruct`.
 - Override with `CINETRA_CODEGEN_MODEL`, `CINETRA_VISION_MODEL`, and `NVIDIA_NIM_BASE_URL`.
 
+Web drafting uses Nemotron 3's documented [non-reasoning request control](https://docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-super-120b-a12b-infer) so its short request budget produces narration rather than spending the budget on reasoning. This setting applies only to planning on that model family; code generation and vision keep their existing configuration. Planning allows 30 seconds per request and a shared 45-second best-effort budget starting at the first model call, after reference lookup. Timeouts, provider limits, configuration failures and incomplete responses have distinct, safe error messages; raw provider responses are never displayed or logged by the web error handler.
+
 The originally proposed Qwen endpoint returned HTTP 410 on September 25, 2026. The larger Llama vision endpoint timed out in our check; the 11B model successfully described a rendered frame.
 
 Eight HTTP attempts per job by default (`render --max-calls 8`), including failed/retried calls. The shared in-process limiter spaces requests at 40/minute per model with two concurrent requests maximum, bounded exponential backoff, and no paid-provider failover. The limiter is in-process; the website has a single render worker. Running an independent CLI concurrently adds a separate limiter, so do not run both for live inference if the account quota is tight.

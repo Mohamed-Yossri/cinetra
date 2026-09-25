@@ -6,10 +6,40 @@ import random
 import threading
 import time
 from pathlib import Path
-from openai import OpenAI, APIConnectionError, APIStatusError
+from openai import OpenAI, APIConnectionError, APIStatusError, APITimeoutError
 
 CODEGEN_MODEL = os.getenv("CINETRA_CODEGEN_MODEL", "nvidia/nemotron-3-super-120b-a12b")
 VISION_MODEL = os.getenv("CINETRA_VISION_MODEL", "meta/llama-3.2-11b-vision-instruct")
+
+
+class NIMError(RuntimeError):
+    """Safe failure categories; never expose provider bodies or credentials."""
+
+    MESSAGES = {
+        "timeout": "Planning time budget exhausted or provider request timed out",
+        "rate_limit": "The AI provider is currently rate limited",
+        "authentication": "The AI provider rejected the configured credentials",
+        "unavailable": "The AI provider is unavailable",
+        "incomplete": "The AI response ended before it was complete",
+        "empty": "The AI provider returned no final answer",
+        "budget": "LLM call budget exhausted; use deterministic fallback",
+        "not_configured": "Set NVIDIA_KEY or NVIDIA_NIM_API_KEY",
+    }
+
+    def __init__(self, category):
+        self.category = category if category in self.MESSAGES else "unavailable"
+        super().__init__(self.MESSAGES[self.category])
+
+
+def _provider_failure(exc):
+    if isinstance(exc, APITimeoutError) or getattr(exc, "status_code", None) == 408:
+        return NIMError("timeout")
+    status = getattr(exc, "status_code", None)
+    if status == 429:
+        return NIMError("rate_limit")
+    if status in (401, 403):
+        return NIMError("authentication")
+    return NIMError("unavailable")
 
 
 class ModelLimiter:
@@ -23,7 +53,7 @@ class ModelLimiter:
             now = time.monotonic()
             delay = max(0, self.next - now)
             if deadline is not None and now + delay >= deadline:
-                raise RuntimeError("Planning time budget exhausted")
+                raise NIMError("timeout")
             time.sleep(delay)
             self.next = time.monotonic() + self.interval
 
@@ -33,10 +63,10 @@ class NIMClient:
     _lock = threading.Lock()
     _concurrency = threading.BoundedSemaphore(2)
 
-    def __init__(self, max_calls=8, *, timeout=90, max_elapsed=None):
+    def __init__(self, max_calls=8, *, timeout=90, max_elapsed=None, planning=False):
         key = os.getenv("NVIDIA_NIM_API_KEY") or os.getenv("NVIDIA_KEY")
         if not key:
-            raise RuntimeError("Set NVIDIA_KEY or NVIDIA_NIM_API_KEY")
+            raise NIMError("not_configured")
         self.client = OpenAI(
             api_key=key,
             base_url=os.getenv(
@@ -47,11 +77,17 @@ class NIMClient:
         )
         self.max_calls, self.calls = max_calls, 0
         self.timeout = timeout
-        self.deadline = time.monotonic() + max_elapsed if max_elapsed is not None else None
+        # Reference lookup happens before the first model call. Its latency must
+        # not spend the model's separate request budget.
+        self.max_elapsed, self.deadline = max_elapsed, None
+        self.planning = planning
         self.budget_lock = threading.Lock()
 
     def complete(self, prompt, *, image: Path | None = None, vision=False):
         model = VISION_MODEL if vision else CODEGEN_MODEL
+        with self.budget_lock:
+            if self.max_elapsed is not None and self.deadline is None:
+                self.deadline = time.monotonic() + self.max_elapsed
         with self._lock:
             limiter = self._limiters.setdefault(model, ModelLimiter())
         content = [{"type": "text", "text": prompt}]
@@ -63,20 +99,26 @@ class NIMClient:
                     "image_url": {"url": f"data:image/png;base64,{encoded}"},
                 }
             )
+        request_options = {}
+        if self.planning and not vision and model.startswith("nvidia/nemotron-3-"):
+            # Nemotron 3 defaults to reasoning. With short web time/token budgets,
+            # it can time out or consume all tokens without returning script JSON.
+            # This documented control applies to this model family only.
+            request_options["extra_body"] = {
+                "chat_template_kwargs": {"enable_thinking": False}
+            }
         for attempt in range(3):
             with self.budget_lock:
                 if self.calls >= self.max_calls:
-                    raise RuntimeError(
-                        "LLM call budget exhausted; use deterministic fallback"
-                    )
+                    raise NIMError("budget")
                 self.calls += 1
             try:
                 remaining = self.deadline - time.monotonic() if self.deadline is not None else None
                 if remaining is not None and remaining <= 0:
-                    raise RuntimeError("Planning time budget exhausted")
+                    raise NIMError("timeout")
                 acquired = self._concurrency.acquire(timeout=remaining)
                 if not acquired:
-                    raise RuntimeError("Planning time budget exhausted")
+                    raise NIMError("timeout")
                 try:
                     if self.deadline is None:
                         limiter.acquire()
@@ -85,27 +127,33 @@ class NIMClient:
                         limiter.acquire(deadline=self.deadline)
                         remaining = self.deadline - time.monotonic()
                         if remaining <= 0:
-                            raise RuntimeError("Planning time budget exhausted")
+                            raise NIMError("timeout")
                         client = self.client.with_options(timeout=min(self.timeout, remaining))
                     response = client.chat.completions.create(
                         model=model,
                         messages=[{"role": "user", "content": content}],
                         temperature=0.2,
                         max_tokens=3500,
+                        **request_options,
                     )
                 finally:
                     self._concurrency.release()
-                result = response.choices[0].message.content
-                if not result:
-                    raise RuntimeError("NIM returned empty content")
+                if not response.choices:
+                    raise NIMError("empty")
+                choice = response.choices[0]
+                if getattr(choice, "finish_reason", None) == "length":
+                    raise NIMError("incomplete")
+                result = choice.message.content
+                if not isinstance(result, str) or not result.strip():
+                    raise NIMError("empty")
                 return result
             except (APIConnectionError, APIStatusError) as exc:
                 status = getattr(exc, "status_code", None)
-                if attempt == 2 or (
+                if attempt == 2 or self.calls >= self.max_calls or (
                     status is not None and status not in (408, 429) and status < 500
                 ):
-                    raise
+                    raise _provider_failure(exc) from None
                 delay = 2**attempt + random.random()
                 if self.deadline is not None and time.monotonic() + delay >= self.deadline:
-                    raise RuntimeError("Planning time budget exhausted") from None
+                    raise NIMError("timeout") from None
                 time.sleep(delay)

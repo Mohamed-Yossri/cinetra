@@ -12,6 +12,7 @@ from django.utils import timezone
 from cinetra.cli import digest
 from cinetra.contracts import Storyboard
 from cinetra.education import LessonPlan
+from cinetra.nim import NIMError
 from .models import VideoJob, PlanningReservation, RenderReservation
 from .services import make_board, execute_job
 
@@ -127,7 +128,7 @@ class StudioTests(TestCase):
         data = {"title": "The Moon", "subject": "orbits", "script": "", "density": "accessible", "length": "short"}
         self.client.force_login(self.user)
         with patch("cinetra.site.views.NIMClient") as client_type:
-            client_type.return_value.complete.side_effect = RuntimeError("Planner unavailable")
+            client_type.return_value.complete.side_effect = NIMError("unavailable")
             self.client.post(reverse("lesson_create"), data)
             self.assertEqual(PlanningReservation.objects.count(), 1)
             self.assertEqual(VideoJob.objects.count(), 0)
@@ -138,13 +139,131 @@ class StudioTests(TestCase):
 
     def test_authored_script_without_ai_does_not_reserve_planning_credit(self):
         self.client.force_login(self.user)
-        with patch("cinetra.site.views.NIMClient", side_effect=RuntimeError("No key")):
+        with patch("cinetra.site.views.NIMClient", side_effect=NIMError("not_configured")):
             self.client.post(reverse("lesson_create"), {
                 "title": "The Moon", "subject": "orbits", "density": "accessible", "length": "short",
                 "script": "Gravity pulls the Moon inward while its motion carries it forward. These two effects curve its path around Earth instead of letting it travel away in a straight line.",
             })
         self.assertEqual(PlanningReservation.objects.count(), 0)
         self.assertEqual(VideoJob.objects.count(), 1)
+
+    def test_idea_only_draft_uses_planning_configuration_and_preserves_controls(self):
+        self.client.force_login(self.user)
+        narration = (
+            "How can a support vector machine separate two groups? It chooses a boundary "
+            "with a wide margin between the nearest examples. Those nearest examples are "
+            "the support vectors that determine the boundary."
+        )
+        data = {
+            "title": "SVM", "subject": "how svm works in machine learning", "script": "",
+            "mode": "fun", "audience": "beginners", "density": "detailed",
+            "length": "standard", "voice": "am_michael",
+        }
+        with patch("cinetra.site.views.NIMClient") as client_type:
+            client_type.return_value.complete.side_effect = [json.dumps({"script": narration}), "{}"]
+            response = self.client.post(reverse("lesson_create"), data)
+            client_type.assert_called_once_with(max_calls=3, timeout=30, max_elapsed=45, planning=True)
+            self.assertEqual(client_type.return_value.complete.call_count, 2)
+        job = VideoJob.objects.get()
+        self.assertRedirects(response, reverse("job", args=[job.pk]))
+        plan = LessonPlan.model_validate(job.storyboard)
+        self.assertEqual(" ".join(beat.narration for beat in plan.beats), narration)
+        for field in ("mode", "audience", "density", "length", "voice"):
+            self.assertEqual(getattr(plan, field), data[field])
+        self.assertEqual(job.status, "draft")
+        self.assertFalse(job.approval_hash)
+        self.assertEqual(PlanningReservation.objects.count(), 1)
+        self.assertEqual(RenderReservation.objects.count(), 0)
+        self.source_lookup.assert_called_once_with(data["subject"])
+
+    @override_settings(USER_PLANNING_DAILY_LIMIT=20, WEB_PLANNING_DAILY_LIMIT=20)
+    def test_planning_failures_are_specific_private_and_preserve_form(self):
+        self.client.force_login(self.user)
+        data = {
+            "title": "SVM", "subject": "how svm works in machine learning", "script": "",
+            "mode": "educational", "audience": "advanced", "density": "detailed",
+            "length": "deep", "voice": "af_bella",
+        }
+        cases = {
+            "timeout": "AI drafting took too long",
+            "rate_limit": "request or credit limit",
+            "authentication": "studio&#x27;s credentials",
+            "unavailable": "AI drafting is temporarily unavailable",
+            "incomplete": "stopped before completing the script",
+            "empty": "returned no usable script",
+            "budget": "reached its attempt limit",
+        }
+        secret = "private-provider-payload-secret"
+        for category, expected in cases.items():
+            with self.subTest(category=category):
+                error = NIMError(category)
+                error.args = (secret,)
+                with patch("cinetra.site.views.NIMClient") as client_type:
+                    client_type.return_value.complete.side_effect = error
+                    with self.assertLogs("cinetra.site.views", level="WARNING") as logs:
+                        response = self.client.post(reverse("lesson_create"), data)
+                self.assertContains(response, expected)
+                self.assertNotContains(response, secret)
+                self.assertEqual(dict(response.context["form"].data.items()), data)
+                self.assertEqual(logs.output, [
+                    f"WARNING:cinetra.site.views:Video planning failed: category={category} exception=NIMError"
+                ])
+        self.assertEqual(VideoJob.objects.count(), 0)
+        self.assertEqual(PlanningReservation.objects.count(), len(cases))
+
+    def test_unconfigured_idea_drafting_stops_before_lookup_or_reservation(self):
+        self.client.force_login(self.user)
+        data = {"title": "SVM", "subject": "support vector machines", "script": "", "length": "short"}
+        with patch("cinetra.site.views.NIMClient", side_effect=NIMError("not_configured")):
+            with self.assertLogs("cinetra.site.views", level="WARNING") as logs:
+                response = self.client.post(reverse("lesson_create"), data)
+        self.assertContains(response, "AI drafting is not configured for this studio")
+        self.assertEqual(response.context["form"]["subject"].value(), data["subject"])
+        self.source_lookup.assert_not_called()
+        self.assertEqual(PlanningReservation.objects.count(), 0)
+        self.assertEqual(VideoJob.objects.count(), 0)
+        self.assertIn("category=not_configured exception=NIMError", logs.output[0])
+
+    @override_settings(USER_PLANNING_DAILY_LIMIT=20, WEB_PLANNING_DAILY_LIMIT=20)
+    def test_invalid_and_unexpected_drafts_log_no_exception_details(self):
+        self.client.force_login(self.user)
+        data = {"title": "SVM", "subject": "support vector machines", "script": "", "length": "short"}
+        secret = "private-narration-or-provider-credential"
+        for exception, category, message in (
+            (ValueError(secret), "invalid_draft", "returned a script that could not be used"),
+            (RuntimeError(secret), "unexpected", "Something went wrong while preparing your draft"),
+        ):
+            with self.subTest(category=category):
+                with patch("cinetra.site.views.NIMClient"):
+                    with patch("cinetra.site.views.plan_lesson", side_effect=exception):
+                        with self.assertLogs("cinetra.site.views", level="WARNING") as logs:
+                            response = self.client.post(reverse("lesson_create"), data)
+                self.assertContains(response, message)
+                self.assertNotContains(response, secret)
+                self.assertEqual(logs.output, [
+                    "WARNING:cinetra.site.views:Video planning failed: "
+                    f"category={category} exception={type(exception).__name__}"
+                ])
+        self.assertEqual(PlanningReservation.objects.count(), 2)
+        self.assertEqual(VideoJob.objects.count(), 0)
+
+    def test_authored_script_survives_provider_timeout(self):
+        self.client.force_login(self.user)
+        narration = (
+            "A support vector machine chooses a boundary with a wide margin between "
+            "the nearest examples. Those nearest examples are called support vectors "
+            "and help determine the boundary between the two groups."
+        )
+        with patch("cinetra.site.views.NIMClient") as client_type:
+            client_type.return_value.complete.side_effect = NIMError("timeout")
+            response = self.client.post(reverse("lesson_create"), {
+                "title": "SVM", "subject": "support vector machines", "script": narration, "length": "short",
+            })
+            self.assertEqual(client_type.return_value.complete.call_count, 1)
+        self.assertEqual(response.status_code, 302)
+        plan = LessonPlan.model_validate(VideoJob.objects.get().storyboard)
+        self.assertEqual(" ".join(beat.narration for beat in plan.beats), narration)
+        self.assertEqual(PlanningReservation.objects.count(), 1)
 
     def test_worker_queues_retry_after_previously_queued_project(self):
         self.client.force_login(self.user)

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import tempfile
 import zipfile
 from datetime import timedelta
@@ -17,12 +18,40 @@ from django.views.decorators.http import require_POST
 from cinetra.cli import digest
 from cinetra.contracts import Storyboard
 from cinetra.education import LessonPlan, plan_lesson
-from cinetra.nim import NIMClient
+from cinetra.nim import NIMClient, NIMError
 from cinetra.research import lookup_sources
 from .forms import LessonForm, ProjectForm, SigninForm, SignupForm, LESSON_AUDIENCES, LESSON_VOICES
 from .lifecycle import job_mutation_lock, serialized_job_mutation
 from .models import AuthAttempt, VideoJob, RenderReservation, PlanningReservation
 from .services import job_directory, make_board
+
+
+logger = logging.getLogger(__name__)
+
+_PLANNING_MESSAGES = {
+    "timeout": "AI drafting took too long to respond. Try again, or add your own narration to continue.",
+    "rate_limit": "The AI drafting provider's request or credit limit has been reached. Try later, or add your own narration to continue.",
+    "authentication": "AI drafting could not connect with this studio's credentials. Ask the studio owner to check them, or add your own narration to continue.",
+    "unavailable": "AI drafting is temporarily unavailable. Try again later, or add your own narration to continue.",
+    "incomplete": "AI drafting stopped before completing the script. Try again, or add your own narration to continue.",
+    "empty": "AI drafting returned no usable script. Try again, or add your own narration to continue.",
+    "budget": "AI drafting reached its attempt limit before finishing. Try again later, or add your own narration to continue.",
+    "not_configured": "AI drafting is not configured for this studio. Ask the studio owner to configure it, or add your own narration to continue.",
+    "invalid_draft": "AI drafting returned a script that could not be used. Try again, or add your own narration to continue.",
+    "unexpected": "Something went wrong while preparing your draft. Your choices are saved here; try again, or add your own narration to continue.",
+}
+
+
+def _planning_failure(exc):
+    # Provider error strings can contain request content or credentials. Log only
+    # a known category and the exception class, never its message or traceback.
+    category = exc.category if isinstance(exc, NIMError) else (
+        "invalid_draft" if isinstance(exc, ValueError) else "unexpected"
+    )
+    if category not in _PLANNING_MESSAGES:
+        category = "unavailable"
+    logger.warning("Video planning failed: category=%s exception=%s", category, type(exc).__name__)
+    return _PLANNING_MESSAGES[category]
 
 
 def auth_limited(request):
@@ -165,9 +194,15 @@ def lesson_create(request):
             try:
                 # One or two bounded NIM calls before the approval gate. An authored
                 # script can still plan deterministically if NIM is unavailable.
-                client = NIMClient(max_calls=3, timeout=15, max_elapsed=45)
-            except RuntimeError:
+                client = NIMClient(max_calls=3, timeout=30, max_elapsed=45, planning=True)
+            except Exception as exc:
                 client = None
+                unavailable_message = _planning_failure(exc)
+            else:
+                unavailable_message = _PLANNING_MESSAGES["not_configured"]
+            if client is None and not data["script"]:
+                form.add_error(None, unavailable_message)
+                return render(request, "site/lesson_create.html", {"form": form})
             if client is not None:
                 # Reserve before any HTTP attempt, including failed planning.
                 # Draft deletion cannot restore this daily credit allowance.
@@ -193,8 +228,8 @@ def lesson_create(request):
                                    length=data["length"], client=client,
                                    mode=data["mode"], audience=data["audience"], voice=data["voice"],
                                    sources=tuple(sources))
-            except Exception:
-                form.add_error(None, "We could not plan this video. Try again or add your own narration.")
+            except Exception as exc:
+                form.add_error(None, _planning_failure(exc))
             else:
                 with job_mutation_lock():
                     if request.user.video_jobs.count() >= 100:
