@@ -1,0 +1,7 @@
+{
+  "style": {"width":1280,"height":720,"fps":30},
+  "scenes": [
+    {"id":"orbit","title":"Gravity in motion","prompt":"Show a teal planet orbiting a white star, with a thin teal circular orbit. Put a modest title near the top, separated from the diagram. Planet completes one orbit. Use only geometric primitives and Text.","duration":5,"backend":"manim","mode":"generated"},
+    {"id":"motion","title":"One style. Many renderers.","prompt":"A motion title with an animated progress line.","duration":4,"backend":"revideo","mode":"template"}
+  ]
+}

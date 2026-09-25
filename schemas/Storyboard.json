@@ -1,0 +1,158 @@
+{
+  "$defs": {
+    "SceneSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "duration": {
+          "default": 6,
+          "maximum": 60,
+          "minimum": 2,
+          "title": "Duration",
+          "type": "number"
+        },
+        "backend": {
+          "default": "manim",
+          "enum": [
+            "manim",
+            "revideo"
+          ],
+          "title": "Backend",
+          "type": "string"
+        },
+        "mode": {
+          "default": "generated",
+          "enum": [
+            "generated",
+            "template"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "estimated_cost_usd": {
+          "const": 0,
+          "default": 0,
+          "title": "Estimated Cost Usd",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "prompt",
+        "title"
+      ],
+      "title": "SceneSpec",
+      "type": "object"
+    },
+    "StyleContract": {
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "default": 1280,
+          "maximum": 3840,
+          "minimum": 320,
+          "multipleOf": 2,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "default": 720,
+          "maximum": 2160,
+          "minimum": 240,
+          "multipleOf": 2,
+          "title": "Height",
+          "type": "integer"
+        },
+        "fps": {
+          "default": 30,
+          "maximum": 60,
+          "minimum": 12,
+          "title": "Fps",
+          "type": "integer"
+        },
+        "background": {
+          "default": "#101827",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "title": "Background",
+          "type": "string"
+        },
+        "foreground": {
+          "default": "#F3F7FF",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "title": "Foreground",
+          "type": "string"
+        },
+        "accent": {
+          "default": "#55DDCC",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "title": "Accent",
+          "type": "string"
+        },
+        "font": {
+          "default": "DejaVu Sans",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Font",
+          "type": "string"
+        },
+        "audio_lufs": {
+          "default": -16,
+          "maximum": -12,
+          "minimum": -24,
+          "title": "Audio Lufs",
+          "type": "number"
+        },
+        "audio_sample_rate": {
+          "const": 48000,
+          "default": 48000,
+          "title": "Audio Sample Rate",
+          "type": "integer"
+        }
+      },
+      "title": "StyleContract",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "style": {
+      "$ref": "#/$defs/StyleContract"
+    },
+    "scenes": {
+      "items": {
+        "$ref": "#/$defs/SceneSpec"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Scenes",
+      "type": "array"
+    },
+    "cost_ceiling_usd": {
+      "const": 0,
+      "default": 0,
+      "title": "Cost Ceiling Usd",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "scenes"
+  ],
+  "title": "Storyboard",
+  "type": "object"
+}

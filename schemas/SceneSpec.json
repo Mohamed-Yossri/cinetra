@@ -1,0 +1,60 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "prompt": {
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Prompt",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "duration": {
+      "default": 6,
+      "maximum": 60,
+      "minimum": 2,
+      "title": "Duration",
+      "type": "number"
+    },
+    "backend": {
+      "default": "manim",
+      "enum": [
+        "manim",
+        "revideo"
+      ],
+      "title": "Backend",
+      "type": "string"
+    },
+    "mode": {
+      "default": "generated",
+      "enum": [
+        "generated",
+        "template"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "estimated_cost_usd": {
+      "const": 0,
+      "default": 0,
+      "title": "Estimated Cost Usd",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "prompt",
+    "title"
+  ],
+  "title": "SceneSpec",
+  "type": "object"
+}

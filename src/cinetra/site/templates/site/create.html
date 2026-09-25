@@ -1,0 +1,31 @@
+{% extends "site/base.html" %}{% block title %}Create a video — Cinetra{% endblock %}{% block content %}
+<div class="page-top"><a class="breadcrumb" href="{% url 'dashboard' %}">← MY STUDIO</a><span class="step-indicator"><b>01 Idea</b><span>—</span>02 Review<span>—</span>03 Video</span></div><div class="page-heading"><div><h1>Let’s make it move<span class="green">.</span></h1><p>Give us the idea. You’ll review every scene before anything renders.</p></div></div>
+<div class="creation-layout"><form method="post" class="panel creation-form">{% csrf_token %}{{ form.non_field_errors }}<div class="panel-heading"><span class="step-number">01</span><h2>The idea</h2></div><div class="field"><label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>{{ form.title }}{{ form.title.errors }}</div><div class="field"><label for="{{ form.prompt.id_for_label }}">{{ form.prompt.label }}</label>{{ form.prompt }}{{ form.prompt.errors }}<small>Be specific about shapes, movement, and what the viewer should understand.</small></div><div class="prompt-chips"><button type="button"
+        data-prompt="A teal planet completes one orbit around a white star. Keep a thin circular orbit visible, and show the title Gravity in motion above the diagram."
+        data-title="Gravity in motion">↗ A little solar system</button><button type="button"
+        data-prompt="Show three bars growing to different heights, labeled Idea, Build, and Share. Use simple text and shapes. End with all three bars visible."
+        data-title="From idea to impact">↗ An animated chart</button></div><div class="panel-heading settings-heading"><span class="step-number">02</span><h2>Make it yours</h2></div><div class="field">{{ form.mode.label_tag }}{{ form.mode }}{{ form.mode.errors }}</div><div class="form-grid">{% for field in form %}{% if field.name == "format" or field.name == "duration" or field.name == "theme" %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}</div><label class="check-field">{{ form.outro }}<span>{{ form.outro.label }}<small>A 3-second motion card to finish your video.</small></span></label><div class="form-bottom"><span>No render starts yet.</span><button class="button">Build my storyboard <span>→</span></button></div></form>
+    <aside class="creation-side">
+        <div class="style-preview" id="style-preview">
+            <div class="preview-kicker">A LITTLE PREVIEW OF YOUR STYLE</div>
+            <div class="preview-orbit">
+                <i></i><b></b>
+            </div>
+            <h3 id="live-title">Your idea, in motion.</h3>
+            <div class="color-swatches">
+                <i></i><i></i><i></i>
+            </div>
+        </div>
+        <div class="side-note">
+            <h3>A thoughtful way to render.</h3>
+            <p>AI animation writes code for your scene. Templates use a ready-made motion design. Both render locally.</p>
+            <ul>
+                <li>No paid video-generation APIs</li>
+                <li>One storyboard approval</li>
+                <li>Automatic repair when needed</li>
+            </ul>
+            <p class="fine-print">Videos are currently silent. AI mode uses this studio’s limited NIM credits. Templates make no API calls. Hosting costs are separate.</p>
+        </div>
+    </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,68 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "width": {
+      "default": 1280,
+      "maximum": 3840,
+      "minimum": 320,
+      "multipleOf": 2,
+      "title": "Width",
+      "type": "integer"
+    },
+    "height": {
+      "default": 720,
+      "maximum": 2160,
+      "minimum": 240,
+      "multipleOf": 2,
+      "title": "Height",
+      "type": "integer"
+    },
+    "fps": {
+      "default": 30,
+      "maximum": 60,
+      "minimum": 12,
+      "title": "Fps",
+      "type": "integer"
+    },
+    "background": {
+      "default": "#101827",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "title": "Background",
+      "type": "string"
+    },
+    "foreground": {
+      "default": "#F3F7FF",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "title": "Foreground",
+      "type": "string"
+    },
+    "accent": {
+      "default": "#55DDCC",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "title": "Accent",
+      "type": "string"
+    },
+    "font": {
+      "default": "DejaVu Sans",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Font",
+      "type": "string"
+    },
+    "audio_lufs": {
+      "default": -16,
+      "maximum": -12,
+      "minimum": -24,
+      "title": "Audio Lufs",
+      "type": "number"
+    },
+    "audio_sample_rate": {
+      "const": 48000,
+      "default": 48000,
+      "title": "Audio Sample Rate",
+      "type": "integer"
+    }
+  },
+  "title": "StyleContract",
+  "type": "object"
+}

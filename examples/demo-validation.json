@@ -1,0 +1,11 @@
+{
+  "duration_seconds": 9.024,
+  "errors": [],
+  "backends": [
+    "manim",
+    "revideo"
+  ],
+  "manim_generated": true,
+  "llm_codegen_calls": 1,
+  "audio": "silent"
+}

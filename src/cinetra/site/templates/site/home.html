@@ -1,0 +1,26 @@
+{% extends "site/base.html" %}
+{% block content %}
+    <section class="hero"><div class="hero-copy"><div class="eyebrow"><span class="tiny-dot"></span> A NEW WAY TO MAKE VIDEO</div><h1>Your next idea.<br><em>In motion.</em></h1><p>Turn a few words into animated stories. Cinetra brings together code, motion, and a little AI—without generating every frame from scratch.</p><div class="hero-actions"><a class="button"
+   href="{% if user.is_authenticated %}{% url 'create' %}{% else %}{% url 'signup' %}{% endif %}">Make something move <span>↗</span></a><a class="text-link" href="#see-it">See it in action ↓</a></div><div class="hero-caption">No paid video models. No credit card. Just a place to begin.</div></div><div class="hero-art" aria-hidden="true"><div class="art-grid"></div><div class="art-label">FROM A THOUGHT TO A FRAME</div><div class="orbit-ring r1"></div><div class="orbit-ring r2"></div><div class="planet star"></div><div class="planet satellite"></div><div class="art-prompt">“Make a little world move.”<span>↗</span></div><div class="art-foot"><span>SCENE 01 / IN MOTION</span><span>00:05</span></div></div></section>
+    <section class="how">
+        <div>
+            <span class="step-number">01</span>
+            <h3>Describe the idea</h3>
+            <p>A diagram, a concept, a moment. Start with what you want to show.</p>
+        </div>
+        <div>
+            <span class="step-number">02</span>
+            <h3>Make it your story</h3>
+            <p>Review the scenes, choose a style, and approve the storyboard.</p>
+        </div>
+        <div>
+            <span class="step-number">03</span>
+            <h3>Let it move</h3>
+            <p>We render, repair, and put it all together. Your MP4 is ready to share.</p>
+        </div>
+    </section>
+    <section class="demo-section" id="see-it"><div><div class="eyebrow">ACTUALLY MADE WITH CINETRA</div><h2>Two renderers.<br>One little film.</h2><p>A generated orbit animation meets a motion title card. Same palette. Same rhythm. No metered video generation.</p><span class="pill">9 seconds · silent animation</span></div><video controls
+       preload="metadata"
+       src="{% url 'demo' %}"
+       aria-label="Cinetra demo video"></video></section>
+{% endblock %}

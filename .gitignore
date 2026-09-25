@@ -1,0 +1,27 @@
+# Studio home contains credentials and environment state. Track only project paths.
+/*
+!/.gitignore
+!/README.md
+!/AGENTS.md
+!/HANDOFF.md
+!/pyproject.toml
+!/requirements.lock
+!/manage.py
+!/src/
+!/tests/
+!/scripts/
+!/schemas/
+!/examples/
+!/revideo/
+!/docs/
+!/.github/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/node_modules/
+**/.vite/
+**/output/
+**/*.log
+**/*.sqlite3
+**/.env
+/revideo/.revideo/

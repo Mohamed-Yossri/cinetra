@@ -1,0 +1,268 @@
+import ast
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+from pathlib import Path
+from .contracts import SceneSpec, StyleContract
+from .media import normalize, validate, probe
+
+PROMPT = """Return only Python code for Manim Community 0.19.0. Define class GeneratedScene(Scene).
+Use only `from manim import *` and optionally math/numpy. No files, network, subprocess, external assets, LaTeX, Tex or MathTex.
+Use Text and geometric primitives. Keep all objects inside a 0.4-unit safe margin.
+Use the supplied colors and font on EVERY object. Fit text to the frame. No camera/config changes.
+End with visible content. Total animation time must equal requested duration. Tell the visual story, not just a title card.
+"""
+
+
+def clean_code(text):
+    match = re.search(r"```(?:python)?\s*\n(.*?)```", text, re.S)
+    code = match.group(1) if match else text.strip()
+    tree = ast.parse(code)
+    if not any(
+        isinstance(n, ast.ClassDef) and n.name == "GeneratedScene" for n in tree.body
+    ):
+        raise ValueError("Missing GeneratedScene")
+    return code
+
+
+def fallback(scene, style):
+    return f"""from manim import *
+class GeneratedScene(Scene):
+    def construct(self):
+        title = Text({scene.title!r}, font={style.font!r}, color={style.foreground!r}, font_size=44)
+        title.scale_to_fit_width(min(title.width, config.frame_width-1.2))
+        title.move_to(UP*0.7)
+        line = Line(LEFT*2.6, RIGHT*2.6, color={style.accent!r}).shift(DOWN*0.2)
+        label = Text("CINETRA / DETERMINISTIC RENDER", font={style.font!r}, font_size=18, color={style.accent!r}).shift(DOWN*1.1)
+        label.scale_to_fit_width(min(label.width, config.frame_width-1.2))
+        self.play(FadeIn(title), Create(line), run_time=0.7)
+        self.play(FadeIn(label), run_time=0.3)
+        self.wait({scene.duration}-1)
+"""
+
+
+def sandbox_render(work, style):
+    # Mount only runtime libraries and this attempt's working directory. No home, secrets or network.
+    venv = Path(sys.prefix).resolve()
+    base = Path(sys.base_prefix).resolve()
+    command = [
+        "bwrap",
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--clearenv",
+    ]
+    for path in [
+        "/usr",
+        "/lib",
+        "/lib64",
+        str(base),
+        str(venv),
+        "/etc/fonts",
+        "/etc/ld.so.cache",
+    ]:
+        if Path(path).exists():
+            command.extend(["--ro-bind", path, path])
+    interpreter = Path(sys.prefix) / "bin/python"
+    if interpreter.is_symlink():
+        target = Path(os.readlink(interpreter))
+        if target.is_absolute():
+            command.extend(["--ro-bind", str(base), str(target.parent.parent)])
+    command.extend(
+        [
+            "--dev",
+            "/dev",
+            "--tmpfs",
+            "/tmp",
+            "--bind",
+            str(work),
+            "/work",
+            "--chdir",
+            "/work",
+            "--setenv",
+            "HOME",
+            "/tmp",
+            "--setenv",
+            "PATH",
+            f"{venv}/bin:/usr/bin:/bin",
+            "--setenv",
+            "LANG",
+            "C.UTF-8",
+            "--setenv",
+            "OPENBLAS_NUM_THREADS",
+            "1",
+            str(venv / "bin/python"),
+            "/work/runner.py",
+        ]
+    )
+    runner = f"""import resource
+resource.setrlimit(resource.RLIMIT_CPU, (120, 120))
+resource.setrlimit(resource.RLIMIT_FSIZE, (512*1024*1024, 512*1024*1024))
+resource.setrlimit(resource.RLIMIT_AS, (4*1024**3, 4*1024**3))
+from manim import *
+import json
+config.pixel_width={style.width}
+config.pixel_height={style.height}
+config.frame_rate={style.fps}
+config.frame_height=8
+config.frame_width={8 * style.width / style.height}
+config.background_color={style.background!r}
+config.media_dir='/work/media'
+config.output_file='clip'
+config.disable_caching=True
+config.verbosity='ERROR'
+Text.set_default(font={style.font!r}, color={style.foreground!r})
+VMobject.set_default(color={style.accent!r})
+from scene import GeneratedScene
+violations=[]
+original=Scene.update_to_time
+def check_bounds(self, t):
+    for m in self.mobjects:
+        if m.has_points() or m.submobjects:
+            if m.get_left()[0]<-config.frame_width/2 or m.get_right()[0]>config.frame_width/2 or m.get_top()[1]>4 or m.get_bottom()[1]<-4:
+                if len(violations)<20: violations.append('Out-of-bounds element at '+str(round(t,2)))
+def checked(self,t):
+    original(self,t)
+    check_bounds(self,t)
+Scene.update_to_time=checked
+scene=GeneratedScene()
+try:
+    scene.render()
+    check_bounds(scene, scene.time)
+finally:
+    with open('/work/bounds.json','w') as f: json.dump(violations,f)
+"""
+    (work / "runner.py").write_text(runner)
+    p = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    try:
+        log, _ = p.communicate(timeout=150)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        log, _ = p.communicate()
+        (work / "render.log").write_text(log)
+        raise RuntimeError("Render exceeded 150 seconds")
+    (work / "render.log").write_text(log)
+    if p.returncode:
+        raise RuntimeError(log[-6000:])
+    clips = list((work / "media").glob("videos/**/clip.mp4"))
+    if not clips:
+        raise RuntimeError("Renderer produced no clip")
+    return clips[0]
+
+
+class ManimRenderer:
+    def __init__(self, root: Path, client=None, attempts=3):
+        if not 1 <= attempts <= 5:
+            raise ValueError("Attempts must be between 1 and 5")
+        self.root, self.client, self.attempts = root.resolve(), client, attempts
+
+    def render(self, scene_spec: SceneSpec, style: StyleContract) -> Path:
+        scene = scene_spec
+        root = self.root / scene.id
+        root.mkdir(parents=True, exist_ok=True)
+        history = []
+        prompt = (
+            PROMPT
+            + "\nSCENE: "
+            + scene.model_dump_json()
+            + "\nSTYLE: "
+            + style.model_dump_json()
+        )
+        code = None
+        for attempt in range(self.attempts + 1):
+            is_fallback = (
+                scene.mode == "template"
+                or self.client is None
+                or attempt == self.attempts
+            )
+            work = root / f"attempt-{attempt + 1}"
+            work.mkdir()
+            frames = []
+            try:
+                if is_fallback:
+                    code = fallback(scene, style)
+                elif code is None:
+                    code = clean_code(self.client.complete(prompt))
+                (work / "scene.py").write_text(code)
+                raw = sandbox_render(work, style)
+                raw_duration = float(probe(raw)["format"]["duration"])
+                timing_errors = (
+                    []
+                    if abs(raw_duration - scene.duration) <= 0.3
+                    else [f"Expected {scene.duration}s but generated {raw_duration}s"]
+                )
+                clip = normalize(raw, work / "clip.mp4", style, scene.duration)
+                errors, frames = validate(clip, style, scene.duration)
+                errors += timing_errors
+                errors += json.loads((work / "bounds.json").read_text())
+                if errors:
+                    raise RuntimeError("; ".join(errors))
+                history.append(
+                    {
+                        "attempt": attempt + 1,
+                        "fallback": is_fallback and scene.mode != "template",
+                        "template": is_fallback,
+                        "status": "ok",
+                    }
+                )
+                (root / "report.json").write_text(json.dumps(history, indent=2))
+                return clip
+            except Exception as exc:
+                # Provider errors can include request details: persist only their type/status.
+                error = (
+                    str(exc)
+                    if isinstance(exc, (RuntimeError, ValueError, SyntaxError))
+                    else type(exc).__name__
+                )
+                history.append(
+                    {
+                        "attempt": attempt + 1,
+                        "fallback": is_fallback and scene.mode != "template",
+                        "template": is_fallback,
+                        "status": "failed",
+                        "error": error[-6000:],
+                    }
+                )
+                (root / "report.json").write_text(json.dumps(history, indent=2))
+                if is_fallback:
+                    raise RuntimeError(
+                        f"Deterministic fallback failed: {error}"
+                    ) from exc
+                if attempt + 1 < self.attempts:
+                    try:
+                        diagnosis = self.client.complete(
+                            "Diagnose this Manim failure briefly. " + error[-4000:],
+                            image=frames[1] if frames else None,
+                            vision=True,
+                        )
+                        code = clean_code(
+                            self.client.complete(
+                                prompt
+                                + "\nPrevious code:\n"
+                                + (code or "")
+                                + "\nFailure: "
+                                + error[-4000:]
+                                + "\nDiagnosis: "
+                                + diagnosis
+                                + "\nReturn corrected complete code."
+                            )
+                        )
+                    except Exception as repair_error:
+                        history.append(
+                            {
+                                "status": "repair_unavailable",
+                                "error": type(repair_error).__name__,
+                            }
+                        )
+                        code = None
+        raise RuntimeError("Unreachable")

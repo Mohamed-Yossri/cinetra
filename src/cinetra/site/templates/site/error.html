@@ -1,0 +1,1 @@
+{% extends "site/base.html" %}{% block content %}<section class="empty-state"><h1>{{ heading|default:'Something went off script.' }}</h1><p>{{ detail|default:'Try again, or return to your studio.' }}</p><a class="button" href="{% url 'home' %}">Back to Cinetra ↗</a></section>{% endblock %}
