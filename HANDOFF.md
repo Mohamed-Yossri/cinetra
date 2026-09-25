@@ -21,6 +21,14 @@ The user's existing local Codex session can run SSH commands on Lightning. A sec
 
 User authorization includes committing/pushing completed changes. Commit author: `mohamed-yossri <mohamed-yossri@users.noreply.github.com>`. Verify the authenticated GitHub account and repository push access before publishing; do not assume an account from global configuration is correct.
 
+## Latest deployment
+
+The quality-review implementation (`a84b5e1`) is published to GitHub `main` and deployed to the existing studio. Before updating, the repository was clean, no web/worker processes were running, and there were no queued/rendering jobs. A SQLite backup was created under ignored `data/backups/`. Migration `0003_planningreservation` and static collection completed successfully. The application was started through `scripts/start-app.sh` in a detached session; its supervisor PID and private log are under `data/`.
+
+Post-deployment HTTP checks passed for the public homepage, sign-in page, demo MP4/VTT, CSS and JavaScript. The worker heartbeat was fresh, exactly one render worker was running, and the planning API key was configured. This verifies service availability, not interactive browser acceptance. Availability still follows the Lightning studio's running state.
+
+The studio's saved GitHub HTTPS credential could not pull. The local checkout successfully pushed the commit, then transferred an incremental `git bundle` over SSH. The studio fetched the bundle into `origin/main` and fast-forwarded to that published commit. No credentials were copied. For future updates, use the same approach if remote authentication is still unavailable: first push and verify the exact local revision, bundle commits since the studio's current revision, transfer the bundle, verify a clean studio checkout, fetch it and merge with `--ff-only`. Never force-reset a dirty studio checkout or copy Codex authentication files there.
+
 ## Current implementation
 
 - **Versioned approved plans:** `education.py` contains the original lesson contract plus version 2 tone, audience, source material and reviewed diagram layouts/labels. `LessonPlan.approval_json()` preserves the exact legacy version-1 hash while including every v2 field. Authored words/punctuation stay in order; whitespace is normalized. Long unpunctuated scripts are split into bounded beats. Malformed optional planning hints fall back locally.
