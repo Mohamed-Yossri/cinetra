@@ -1,5 +1,7 @@
 # Cinetra
 
+[GitHub repository](https://github.com/Mohamed-Yossri/cinetra) · [Live studio](https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai)
+
 A deterministic-first video studio with a working web app. Read [HANDOFF.md](HANDOFF.md) to continue development, and [AGENTS.md](AGENTS.md) for repository-specific agent instructions.
 
 ## Website

@@ -126,9 +126,9 @@ Admin account creation is manual (`.venv/bin/python manage.py createsuperuser`);
 
 Local Git was initialized on `main`; author name is `mohamed-yossri` with `mohamed-yossri@users.noreply.github.com`. Intended repository is `Mohamed-Yossri/cinetra`; create private by default unless the user directs otherwise or a repository already exists.
 
-GitHub authentication is now verified as **`Mohamed-Yossri`**. The user completed the interactive login and explicitly said to continue. Repository: **https://github.com/Mohamed-Yossri/cinetra**, created private; remote `origin` uses HTTPS. Check `git status`, `git log -1` and `git ls-remote origin` for exact local/remote state. Continue committing and pushing completed changes as requested by the user.
+GitHub authentication is now verified as **`Mohamed-Yossri`**. The user completed the interactive login and explicitly said to continue. Repository: **https://github.com/Mohamed-Yossri/cinetra**, created private; remote `origin` uses HTTPS. The initial implementation commit `5a7104f` was pushed successfully to `main`, and its local/remote hashes were verified. Check `git status`, `git log -1` and `git ls-remote origin` for exact local/remote state. Continue committing and pushing completed changes as requested by the user.
 
-The original terminal account was `jocraft` and the separate connector account was `abdalllah-mamdouh`; do not accidentally use those. `GH_CONFIG_DIR` points to `/home/zeus/.config/gh`. `gh auth setup-git` configures HTTPS Git credentials without putting a token into the remote.
+The original terminal account was `jocraft` and the separate connector account was `abdalllah-mamdouh`; do not accidentally use those. `GH_CONFIG_DIR` points to `/home/zeus/.config/gh`. `gh auth setup-git` configures HTTPS Git credentials without putting a token into the remote. The machine also had a stale global `credential.https://github.com.username=jocraft`, which initially broke pushes even after login. A repository-local override is now set to `Mohamed-Yossri`; normal Git access works. If this reappears, run `git config --local credential.https://github.com.username Mohamed-Yossri` rather than embedding a token in the URL.
 
 ## Security incident to remember
 
