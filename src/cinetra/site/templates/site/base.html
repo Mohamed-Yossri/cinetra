@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#181d25"><title>{% block title %}Cinetra — Ideas into motion{% endblock %}</title><link rel="stylesheet" href="{% static 'site/app.css' %}"><link rel="stylesheet" href="{% static 'site/editorial.css' %}"><script src="{% static 'site/app.js' %}" defer></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#181d25"><link rel="icon" type="image/svg+xml" href="{% static 'site/favicon.svg' %}"><title>{% block title %}Cinetra — Ideas into motion{% endblock %}</title><link rel="stylesheet" href="{% static 'site/app.css' %}"><link rel="stylesheet" href="{% static 'site/editorial.css' %}"><script src="{% static 'site/app.js' %}" defer></script></head>
     <body>
         {% if user.is_authenticated %}
             <aside class="sidebar"><a class="brand" href="{% url 'dashboard' %}"><span class="brand-icon">c</span>cinetra<span class="brand-dot">.</span></a><div class="workspace-tag"><span class="tiny-dot"></span> YOUR STUDIO</div><nav><a class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}selected{% endif %}"
