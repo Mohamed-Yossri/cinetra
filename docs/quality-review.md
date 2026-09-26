@@ -97,11 +97,11 @@ Lightning machine, using all three trusted layouts: sequence, comparison and
 cycle. The run used **zero LLM calls and zero visual fallbacks**. It used the
 existing Kokoro voice model and procedural music, without image search or new
 model downloads. Reproduce its reviewed plan with `scripts/render-benchmark.py`.
-The [MP4](../examples/cinetra-explainer-demo.mp4) and
-[captions](../examples/cinetra-explainer-demo.vtt) are included in the repository;
-the previous deployment served them through `/demo.mp4` and `/demo.vtt`. This is
-historical evidence for the old three-layout path, not acceptance of the new
-version-3 pipeline or proof that arbitrary topics received useful visuals.
+The previous deployment served that output through `/demo.mp4` and `/demo.vtt`.
+The committed example and public demo routes now serve the later SVM benchmark;
+the old water-cycle render remains reproducible through the script. This is
+historical evidence for the three-layout path, not proof that arbitrary topics
+receive useful visuals.
 
 Sampled frames from all three layouts were visually inspected: labels were
 legible, with no clipped labels in those frames. The style is simple labeled
@@ -143,8 +143,16 @@ outputs and **six Revideo scene types** with 10-second outputs. Their recorded
 sampled-motion checks passed **3/3 and 13/13 frame pairs**, respectively. This establishes changing frames in those samples;
 it is not proof of mathematical correctness, meaningful motion throughout every
 future scene, or a complete user-video acceptance pass. At this update, the new
-full SVM and mixed-renderer benchmarks are still being rendered and reviewed;
-their success is not claimed here.
+full SVM and mixed-renderer benchmarks were still being rendered and reviewed;
+their success was not claimed at that point. The later approved six-scene SVM
+benchmark completed at **90.389 seconds**, 1280×720/30 fps, using one Revideo
+illustration, four Manim mechanisms and one Revideo process, with zero visual
+fallbacks and no NIM calls. Sampled frames are legible. The committed
+[MP4](../examples/cinetra-explainer-demo.mp4),
+[captions](../examples/cinetra-explainer-demo.vtt),
+[credits](../examples/cinetra-explainer-demo-credits.txt) and
+[reference notes](../examples/cinetra-explainer-demo-references.txt) now match
+that run. This still does not substitute for full listening or factual review.
 
 ### Real licensed-image retrieval
 
@@ -187,8 +195,8 @@ One real generation produced a **512 x 512 PNG** depicting a small robot behind
 two trays of geometric objects. The image was visually inspected: the subject
 was recognizable, its white/teal/dark palette matched the video style, and it had
 no unwanted text or logos. The recipe uses BF16, model CPU offload, seed 42,
-nine steps and zero guidance, followed by deterministic mapping to the approved
-palette. This is conceptual artwork, not a diagram that proves classification.
+nine steps and zero guidance. That first recipe then mapped the output to the
+approved palette. This is conceptual artwork, not a diagram that proves classification.
 
 | Measurement | Executed result |
 | --- | --- |
@@ -207,12 +215,18 @@ readiness, cache integrity, changed-palette invalidation, environment isolation,
 invalid requests, blank output and explicit failures. The real call and cached
 retry above are separate from those unit tests. No NIM or paid provider was used.
 
+The first recipe's palette mapping made distinct objects too similar in a later
+fruit scene. Recipe v2 now preserves meaningful generated colors while prompting
+the approved background and accent. Its cache key changed, and a fresh SVM
+illustration retained orange fruit against the navy theme in the final export.
+
 The worker exits to release VRAM; each uncached subject currently incurs model
 loading again. The measured cache retry is not a warm uncached generation
 benchmark, and one inspected image does not establish reliable subject accuracy
 across all topics. Generation errors remain explicit. Generated scenes disclose
-their illustrative origin; transparent generation is unavailable. Full-video
-timing, composition and narration checks still belong to the integrated benchmark.
+their illustrative origin; transparent generation is unavailable. The integrated
+SVM benchmark checks timing and composition on one topic; broader visual and
+narration quality work remains.
 
 ## Evidence and illustrations are different records
 

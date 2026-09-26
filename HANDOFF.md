@@ -18,6 +18,14 @@ Repository: https://github.com/Mohamed-Yossri/cinetra
 Website: https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai
 Stable bookmark: https://mohamed-yossri.github.io/cinetra-link/
 
+The GitHub README now has a public-site screenshot, four real SVM video frames,
+Mermaid pipeline/architecture diagrams, setup commands and a repository map.
+`docs/education-architecture.md` and `examples/cinetra-explainer-demo.md` reflect
+the current version-3 pipeline and SVM sample; `docs/quality-review.md` keeps
+historical measurements but no longer links the old water-cycle run as the
+current demo. The new `docs/images/` files are public example screenshots only;
+no account views or private render artifacts are included.
+
 The user's existing local Codex session can run SSH commands on Lightning. A second Codex login on the remote host is unnecessary. Keep OpenAI credentials on the local device.
 
 User authorization includes committing/pushing completed changes. Commit author: `mohamed-yossri <mohamed-yossri@users.noreply.github.com>`. Verify the authenticated GitHub account and repository push access before publishing; do not assume an account from global configuration is correct.
@@ -75,7 +83,7 @@ Do not launch duplicate live web/worker processes. Inspect running processes and
 
 The initial baseline passed 16 pipeline and 14 web tests. The quality-review pipeline suite passed **113 tests**, including caption mapping, reference responses, approval compatibility, planning deadlines, malicious artifacts, subprocess stdin isolation and real trusted motion scenes. Its web suite passed **29 tests**, including the public demo/caption route regression. Tests ran in an isolated Lightning data directory with API credentials removed. Django checks and migration consistency checks passed. That initial review used no live NIM calls; it did not establish that idea-only drafting worked with the live provider. The follow-up below corrects that verification gap.
 
-The source-noted water-cycle benchmark renders a **39.621-second, 1280×720 narrated MP4**, with three trusted motion layouts, zero LLM calls and zero visual fallbacks. Two beats use validated native phrase timing; one honestly reports estimated timing. Sampled final frames from all three scenes are legible without clipped labels. The diagrams are simple labeled nodes/arrows, not rich illustrations. The homepage serves this output at `/demo.mp4` with `/demo.vtt`; committed copies live in `examples/`. Full listen-through and fresh interactive browser QA were not performed: the browser tool reported no available browser. Node syntax and an interaction harness passed; those checks are not equivalent to a browser session.
+The earlier source-noted water-cycle benchmark rendered a **39.621-second, 1280×720 narrated MP4**, with three trusted motion layouts, zero LLM calls and zero visual fallbacks. Two beats used validated native phrase timing; one honestly reported estimated timing. Sampled final frames from all three scenes were legible without clipped labels. The diagrams were simple labeled nodes/arrows, not rich illustrations. The homepage now serves the later SVM output at `/demo.mp4` with `/demo.vtt`; the old water-cycle sample can be reproduced with `scripts/render-benchmark.py`. Full listen-through and fresh interactive browser QA were not performed for that older benchmark; Node syntax and an interaction harness passed but were not equivalent to a browser session.
 
 The current visual follow-up installs Z-Image-Turbo only on Lightning, in a separate ignored `data/illustration-env` with approximately 31GB of pinned model files. Actual 512px generation succeeded: 40.359s model load, 60.918s generation, 118.572s total and 12,468MiB peak Torch-reserved VRAM. An identical retry reused the same image hash in 0.019s; GPU memory was released afterward. The provider is offline at render time, uses Safetensors without remote model code, fixes seed/palette/recipe, and records provenance. Generated stills are visibly labeled and animated by Revideo. BiRefNet/background removal and ACE-Step are still uninstalled future work. Read `docs/quality-review.md` for source links and limits.
 
