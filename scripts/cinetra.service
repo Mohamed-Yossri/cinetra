@@ -1,0 +1,15 @@
+[Unit]
+Description=Cinetra web app and render worker on Lightning Studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/cinetra-studio-launcher
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

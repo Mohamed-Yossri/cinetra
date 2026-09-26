@@ -21,7 +21,7 @@ from .process import run_captured
 
 MODEL_ID = "Tongyi-MAI/Z-Image-Turbo"
 MODEL_REVISION = "f332072aa78be7aecdf3ee76d5c247082da564a6"
-RECIPE_VERSION = 1
+RECIPE_VERSION = 2
 SEED = 42
 SIZE = 512
 STEPS = 9
@@ -98,7 +98,7 @@ def _provenance() -> dict:
             "license": "Model: Apache-2.0; generated illustration",
             "license_url": "https://huggingface.co/" + MODEL_ID + "/blob/" + MODEL_REVISION + "/README.md",
             "artist": "Cinetra / local Z-Image-Turbo", "credit": "Illustrative artwork; not factual evidence",
-            "modifications": "Generated locally; mapped to the approved palette; animated in the video"}
+            "modifications": "Generated locally with the approved background and accent; animated in the video"}
 
 
 def _timing(measured: dict) -> dict:
@@ -133,7 +133,7 @@ def _cached_report(path: Path, image: Path, recipe: dict) -> dict:
 
 
 def generate_illustration(prompt: str, style, destination: Path, *, transparent=False) -> dict:
-    """Produce a palette-mapped illustrative still, or raise a visible failure.
+    """Produce a themed illustrative still, or raise a visible failure.
 
     Transparent generation/background removal is deliberately not claimed.
     Cache identity includes approved subject, palette, pinned model and recipe;

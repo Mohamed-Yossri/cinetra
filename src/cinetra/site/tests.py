@@ -660,21 +660,30 @@ class StudioTests(TestCase):
         examples.mkdir(parents=True)
         (examples / "cinetra-explainer-demo.mp4").write_bytes(b"current narrated example")
         (examples / "cinetra-explainer-demo.vtt").write_text("WEBVTT\n\n", encoding="utf-8")
+        (examples / "cinetra-explainer-demo-credits.txt").write_text("Original image credit", encoding="utf-8")
+        (examples / "cinetra-explainer-demo-references.txt").write_text("SVM reference notes", encoding="utf-8")
         (examples / "cinetra-demo.mp4").write_bytes(b"legacy silent example")
         with override_settings(BASE_DIR=showcase_root):
             video = self.client.get(reverse("demo"))
             captions = self.client.get(reverse("demo_captions"))
+            credits = self.client.get(reverse("demo_credits"))
+            references = self.client.get(reverse("demo_references"))
             try:
                 self.assertEqual(b"".join(video.streaming_content), b"current narrated example")
                 self.assertEqual(b"".join(captions.streaming_content), b"WEBVTT\n\n")
+                self.assertEqual(b"".join(credits.streaming_content), b"Original image credit")
+                self.assertEqual(b"".join(references.streaming_content), b"SVM reference notes")
             finally:
                 video.close()
                 captions.close()
+                credits.close()
+                references.close()
             (examples / "cinetra-explainer-demo.vtt").unlink()
             self.assertEqual(self.client.get(reverse("demo_captions")).status_code, 404)
         home = self.client.get(reverse("home"))
         self.assertContains(home, "An SVM explanation")
         self.assertContains(home, 'src="/demo.vtt"')
+        self.assertContains(home, 'href="/demo-credits.txt"')
         self.assertNotContains(home, "9-second renderer demo")
 
     def test_complete_job_displays_measured_duration(self):

@@ -1,0 +1,5 @@
+Reference material for this video. Attached sources do not by themselves verify every claim.
+
+[source-01] scikit-learn: Support Vector Machines
+https://scikit-learn.org/stable/modules/svm.html
+Paraphrased reference notes: SVMs support supervised classification. Their decision function depends on support vectors. Linear classification balances margin and errors; kernels compute inner products in an implicit feature space. The fruit pictures and radial lift in this video are illustrative examples, not measured data or all possible kernels.

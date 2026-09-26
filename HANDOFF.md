@@ -16,14 +16,29 @@ The studio root `/teamspace/studios/this_studio` is the repository and also the 
 
 Repository: https://github.com/Mohamed-Yossri/cinetra
 Website: https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai
+Stable bookmark: https://mohamed-yossri.github.io/cinetra-link/
 
 The user's existing local Codex session can run SSH commands on Lightning. A second Codex login on the remote host is unnecessary. Keep OpenAI credentials on the local device.
 
 User authorization includes committing/pushing completed changes. Commit author: `mohamed-yossri <mohamed-yossri@users.noreply.github.com>`. Verify the authenticated GitHub account and repository push access before publishing; do not assume an account from global configuration is correct.
 
-## Latest deployment
+## September 26 merge and live-site audit
 
-The latest deployed code is the planning fix `9066928`, including the quality-review implementation `a84b5e1`, published to GitHub `main`. Before the initial quality-review update, the repository was clean, no web/worker processes were running, and there were no queued/rendering jobs. A SQLite backup was created under ignored `data/backups/`. Migration `0003_planningreservation` and static collection completed successfully. The application runs through `scripts/start-app.sh` in a detached session; its supervisor PID and private log are under `data/`.
+GitHub `main` advanced through PR #1 to merge commit `6652c2b` (parents `3b7f6dd` and `23c6379`). The friend's `codex/education-quality-review` branch is therefore merged normally, with no unresolved conflict. The Studio was one commit behind and clean; it fast-forwarded to that exact remote revision. `gh` now uses `Mohamed-Yossri`; the old global Git credential username was corrected from an unrelated account. Commit as `mohamed-yossri`.
+
+The merged pipeline passed **275 pytest cases, 1 skipped**, **43 Django web tests**, Django system checks and migration consistency checks. The first full SVM render failed only because ignored `revideo/node_modules` was absent after this Studio restarted; `bash scripts/setup-revideo.sh` restored the pinned packages and TypeScript check. A fresh approved local benchmark then produced a **90.389-second 1280×720/30fps H.264/AAC MP4** under ignored `data/merge-benchmark-20260926-retry/`, with six audio-timed scenes (Revideo illustration, four Manim mechanisms, Revideo process), zero fallback counts and no NIM calls. Sampled scene frames are legible. This is a mixed-renderer integration check, not a complete listen-through or factual review.
+
+Frame review found that recipe v1 converted all generated illustrations to teal/white grayscale; the fruit illustration lost meaningful red/orange colors. Recipe v2 preserves model colors while the prompt uses the approved background and accent. It invalidates only illustration cache entries, not storyboard approvals or other videos. The 101 relevant illustration/visual/Revideo tests pass. The final v2 six-scene export also completed at **90.389 seconds**, with zero visual fallbacks; a sampled output frame shows orange fruit on the approved navy background. Old v1 cache remains ignored and unused by v2.
+
+The merged homepage described an SVM demo, but `examples/cinetra-explainer-demo.mp4` still contained the previous 39.6-second water-cycle example. The verified v2 SVM output and matching VTT now replace those example files. Full generated-image credits and SVM reference notes are committed alongside the demo and linked from the homepage through public, fixed-file endpoints. The focused web endpoint test and Django check passed. After restarting the service, the public homepage, sign-in, sign-up, MP4, VTT, credits and references all returned HTTP 200. These public demo files are intentional; private job downloads still enforce ownership.
+
+The Lightning endpoint initially returned 502 because no app/worker had survived a Studio restart. Port 8080's existing endpoint now has `auto_start=true` and retains the same URL. A root-owned systemd `cinetra.service` is enabled and running; its root-owned launcher reads Lightning's managed environment from PID 1 and drops to the Studio user before running `scripts/start-app.sh`. It stores no secrets in Git or a systemd environment file. `bash scripts/install-lightning-service.sh` reinstalls it if needed. Before restarting, check for active `VideoJob` rows. A controlled `systemctl restart cinetra.service` recovered to HTTP 200; the public homepage, `/signin/` and `/signup/` all returned 200 and the worker heartbeat was under one second old. A full machine reboot has not been performed solely for testing.
+
+Because the code repository is private and GitHub Pages cannot run Django, a separate public static-link repo `Mohamed-Yossri/cinetra-link` now serves `https://mohamed-yossri.github.io/cinetra-link/` (HTTP 200). It contains only a launcher page and a link to the Lightning web app. The private code repo homepage points there. The user should bookmark the GitHub Pages URL; the actual app still runs on Lightning and may have a cold start. This is not a separate paid deployment.
+
+## Earlier deployment history
+
+The earlier deployment used planning fix `9066928`, including quality-review implementation `a84b5e1`, on GitHub `main`. Before that update, the repository was clean, no web/worker processes were running, and there were no queued/rendering jobs. A SQLite backup was created under ignored `data/backups/`. Migration `0003_planningreservation` and static collection completed successfully. The application then ran through `scripts/start-app.sh` in a detached session; that setup was replaced by the systemd service above.
 
 Post-deployment HTTP checks passed for the public homepage, sign-in page, demo MP4/VTT, CSS and JavaScript. The worker heartbeat was fresh, exactly one render worker was running, and the planning API key was configured. This verifies service availability, not interactive browser acceptance. Availability still follows the Lightning studio's running state.
 

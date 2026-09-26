@@ -24,7 +24,7 @@ def main():
     if marker.get("model") != MODEL or marker.get("revision") != REVISION:
         raise ValueError("The installed illustration model does not match the pinned revision")
     if any(recipe.get(key) != value for key, value in {
-        "model": MODEL, "revision": REVISION, "recipe_version": 1,
+        "model": MODEL, "revision": REVISION, "recipe_version": 2,
         "seed": 42, "width": 512, "height": 512, "steps": 9, "guidance_scale": 0.0,
     }.items()):
         raise ValueError("Unsupported illustration recipe")
@@ -40,7 +40,6 @@ def main():
     # are downloaded, no trust_remote_code, and no network is needed at render.
     import torch
     from diffusers import ZImagePipeline
-    from PIL import ImageOps
 
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required; CPU inference is not a fallback")
@@ -59,7 +58,8 @@ def main():
     prompt = (
         "A polished editorial concept illustration for a science explainer. "
         "One clear focal subject, simple rounded shapes, flat vector-inspired design, "
-        "clean silhouette, generous negative space, no written words, no lettering, "
+        "clean silhouette, generous negative space, natural recognizable object colors, "
+        "no written words, no lettering, "
         "no labels, no numbers, no watermark, no logo. "
         f"Dark background {palette['background']}, luminous accent {palette['accent']}, "
         f"light highlights {palette['foreground']}. Subject: {subject}"
@@ -71,11 +71,8 @@ def main():
         ).images[0]
     torch.cuda.synchronize()
     finished = time.monotonic()
-    # Apply the approved colors deterministically. This is stylized illustrative
-    # art, not documentary evidence; foreground and background keep their values.
-    gray = ImageOps.autocontrast(image.convert("L"), cutoff=1)
-    image = ImageOps.colorize(gray, black=palette["background"], white=palette["foreground"],
-                             mid=palette["accent"], midpoint=150)
+    # Preserve colors that carry meaning (for example, different fruit or body
+    # parts). The approved palette still guides the background and accent.
     image.save(args.output, format="PNG")
     args.metrics.write_text(json.dumps({
         "load_seconds": round(loaded - started, 3),

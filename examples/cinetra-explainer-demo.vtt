@@ -1,57 +1,117 @@
 WEBVTT
 
 1
-00:00:00.000 --> 00:00:02.575
-Where does a puddle go when the rain
-stops?
+00:00:00.094 --> 00:00:05.294
+Imagine teaching a computer to distinguish
+apples from oranges using measurements.
 
 2
-00:00:02.575 --> 00:00:07.063
-Some of its water evaporates, changing
-from a liquid into water vapor, an
+00:00:05.369 --> 00:00:10.169
+A support vector machine can learn a
+decision boundary from labeled examples.
 
 3
-00:00:07.063 --> 00:00:08.020
-invisible gas.
+00:00:10.269 --> 00:00:14.059
+These pictures are an illustration, not a
+training dataset.
 
 4
-00:00:08.020 --> 00:00:11.110
-The water has changed form, rather than
-vanished.
+00:00:14.786 --> 00:00:19.686
+Now each dot represents an example
+described by two numerical features.
 
 5
-00:00:11.661 --> 00:00:13.611
-Water vapor is invisible.
+00:00:19.736 --> 00:00:21.986
+The colors mark its known class.
 
 6
-00:00:13.661 --> 00:00:18.636
-When moist air cools enough, vapor can
-condense into tiny liquid droplets.
+00:00:22.036 --> 00:00:26.436
+We will use a deliberately simple,
+separable example to see what the decision
 
 7
-00:00:18.711 --> 00:00:22.361
-Clouds contain droplets, ice crystals, or
-both.
+00:00:26.486 --> 00:00:27.296
+boundary does.
 
 8
-00:00:22.436 --> 00:00:25.647
-So a visible cloud is not simply a cloud
-of water vapor.
+00:00:28.053 --> 00:00:30.628
+Several lines can separate these groups.
 
 9
-00:00:26.365 --> 00:00:31.035
-Water can return as rain or snow, then
-collect at the surface or move into the
+00:00:30.678 --> 00:00:35.503
+For this separable case, the support
+vector machine seeks the widest margin.
 
 10
-00:00:31.085 --> 00:00:32.035
-ground.
+00:00:35.578 --> 00:00:39.903
+The closest examples constrain that gap;
+they are support vectors.
 
 11
-00:00:32.135 --> 00:00:34.735
-This loop shows one simplified route.
+00:00:40.003 --> 00:00:44.233
+Real overlapping data requires a tradeoff
+between margin and errors.
 
 12
-00:00:34.835 --> 00:00:38.955
-Real water takes many paths through the
-atmosphere, land, and oceans.
+00:00:44.961 --> 00:00:49.861
+Once the boundary is learned, a new
+example lands on one side or the other.
+
+13
+00:00:49.936 --> 00:00:52.761
+That side determines its predicted class.
+
+14
+00:00:52.836 --> 00:00:57.261
+A prediction can still be wrong; test
+examples help measure how well the rule
+
+15
+00:00:57.311 --> 00:00:58.187
+generalizes.
+
+16
+00:00:58.903 --> 00:01:00.778
+What if one group surrounds the other?
+
+17
+00:01:00.853 --> 00:01:04.903
+Here we add a radial feature: x squared
+plus y squared.
+
+18
+00:01:04.978 --> 00:01:07.753
+The lifted groups can be separated by a
+plane.
+
+19
+00:01:07.828 --> 00:01:09.903
+This illustrates feature mapping.
+
+20
+00:01:09.978 --> 00:01:13.853
+A kernel computes similarities in a
+feature space without necessarily
+
+21
+00:01:13.903 --> 00:01:15.538
+constructing those coordinates.
+
+22
+00:01:16.295 --> 00:01:21.245
+The workflow is now concrete: measure the
+input, apply the learned decision rule,
+
+23
+00:01:21.320 --> 00:01:23.070
+and return a prediction.
+
+24
+00:01:23.145 --> 00:01:26.045
+The moving object illustrates those
+stages.
+
+25
+00:01:26.120 --> 00:01:29.727
+The real model operates on numbers, not on
+the picture itself.

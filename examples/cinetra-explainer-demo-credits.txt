@@ -1,0 +1,10 @@
+How a support vector machine finds a boundary
+Image credits — keep these with published copies.
+
+
+Generated concept illustration
+Creator: Cinetra / local Z-Image-Turbo
+Illustrative artwork; not factual evidence
+https://huggingface.co/Tongyi-MAI/Z-Image-Turbo
+Model: Apache-2.0; generated illustration — https://huggingface.co/Tongyi-MAI/Z-Image-Turbo/blob/f332072aa78be7aecdf3ee76d5c247082da564a6/README.md
+Generated locally with the approved background and accent; animated in the video

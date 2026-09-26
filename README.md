@@ -1,6 +1,6 @@
 # Cinetra
 
-[GitHub repository](https://github.com/Mohamed-Yossri/cinetra) · [Live studio](https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai)
+[Open Cinetra](https://mohamed-yossri.github.io/cinetra-link/) · [GitHub repository](https://github.com/Mohamed-Yossri/cinetra) · [Live studio](https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai)
 
 An idea-to-video studio with **fun explainer** and **educational** modes on the existing website. Both share audience, depth, length and voice controls and the same rendering pipeline. Tone and explanation depth shape AI-written scripts; an authored script keeps its wording in either mode. Read [HANDOFF.md](HANDOFF.md) to continue development, [AGENTS.md](AGENTS.md) for repository instructions, and [the quality review](docs/quality-review.md) for researched component choices and acceptance criteria.
 
@@ -8,7 +8,7 @@ Code can be edited from a lightweight Windows checkout. Keep model files, infere
 
 ## Current workflow
 
-[Watch the narrated SVM demo](examples/cinetra-explainer-demo.mp4) · [Demo captions](examples/cinetra-explainer-demo.vtt). It combines an original illustration, animated mathematical mechanisms and object motion.
+[Watch the narrated SVM demo](examples/cinetra-explainer-demo.mp4) · [Demo captions](examples/cinetra-explainer-demo.vtt) · [Image credits](examples/cinetra-explainer-demo-credits.txt) · [Reference notes](examples/cinetra-explainer-demo-references.txt). It combines an original illustration, animated mathematical mechanisms and object motion.
 
 1. Enter an idea or an exact narration script. Choose fun/educational tone, audience, depth, length and an English voice.
 2. Review the script, executable scene types, visible actions, labels, illustration prompts and available reference material. A bounded Wikipedia lookup attaches up to three excerpts; these need review and do not verify every sentence.
@@ -27,7 +27,7 @@ cd /teamspace/studios/this_studio
 scripts/start-app.sh
 ```
 
-Open port 8080 through Lightning’s Ports panel. The current studio endpoint is [Cinetra](https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai). Availability follows the studio’s running state. On a regular local machine visit `http://localhost:8080`; set `CINETRA_HTTPS=0` for HTTP. Do not launch a second app/worker if they are already running.
+The stable [Cinetra link](https://mohamed-yossri.github.io/cinetra-link/) is a public GitHub Pages bookmark for the current Lightning endpoint. GitHub hosts only that static link page; the authenticated app, private data and renderer remain on Lightning. Port 8080 has auto-start enabled, and this Studio's `cinetra.service` starts the web app and render worker when the machine boots. A cold start can take a minute or two. On this Studio, check it with `systemctl status cinetra.service` and restart it with `sudo systemctl restart cinetra.service` only after checking for active jobs. The service can be reinstalled with `bash scripts/install-lightning-service.sh`; its root-owned launcher reads Lightning's managed environment without writing keys to disk and drops to the Studio user before starting the app. On a regular local machine visit `http://localhost:8080`; set `CINETRA_HTTPS=0` for HTTP. Do not launch a second app/worker if they are already running.
 
 The web server and render worker are separate processes sharing `data/cinetra.sqlite3`. Queue entries survive restarts. Interrupted renders are marked failed and can be retried. A worker lock prevents simultaneous workers on this installation. Defaults: one active renderer, up to eight NIM attempts for selected Manim diagrams, five render reservations/user/day, twenty/studio/day, and at most three rendering attempts of one approved project. A separate planning ledger allows five AI drafts/user/day and twenty/studio/day, each with at most three attempts. Both ledgers survive project deletion; failed planning consumes its reservation. Authored scripts can still use local planning after the planning allowance is exhausted.
 
@@ -47,7 +47,7 @@ Authored wording and order are preserved; whitespace is normalized when splittin
 - Trusted Manim: classification points and margins, radial feature-space lifting, explicit-value charts, orbits and waves. These illustrative mechanisms need no rendering API calls and have no two-scene limit.
 - Trusted Revideo: moving signals, objects traveling through processes, schematic comparisons, brief kinetic text, photographs and transparent objects. Its FFmpeg exporter preserves the approved frame clock; raw timing is checked before normalization.
 - Licensed images: bounded Wikimedia Commons search/download, validated rasters and full credits. A cutout requires an actually transparent image.
-- Original illustrations: pinned local Z-Image-Turbo on the L4, followed by Revideo camera motion and labels. At most two per plan. These are labeled AI illustrations, not factual photographs or generated moving video. Exact cached images are reused on retry.
+- Original illustrations: pinned local Z-Image-Turbo on the L4, followed by Revideo camera motion and labels. At most two per plan. These are labeled AI illustrations, not factual photographs or generated moving video. The approved background/accent guide generation while meaningful object colors stay intact. Exact cached images are reused on retry.
 - Custom mechanisms: isolated generated Manim with two bounded attempts per scene, at most four scenes, and eight total NIM HTTP attempts. Essential failures stop; no title-card substitute is published.
 
 Every new scene has a central-frame motion check. This rejects static output but does not establish scientific accuracy, relevance or professional animation quality. The manifest records actual renderers, motion evidence, timing, sources and approved-plan hash. Recognized mathematical topics can use local recipes during a planning outage; unknown topics retain narration and request a complete visual design.

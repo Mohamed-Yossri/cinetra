@@ -144,6 +144,20 @@ def demo_captions(request):
     return FileResponse(path.open("rb"), content_type="text/vtt")
 
 
+def demo_credits(request):
+    path = settings.BASE_DIR / "examples/cinetra-explainer-demo-credits.txt"
+    if not path.is_file():
+        raise Http404
+    return FileResponse(path.open("rb"), content_type="text/plain; charset=utf-8")
+
+
+def demo_references(request):
+    path = settings.BASE_DIR / "examples/cinetra-explainer-demo-references.txt"
+    if not path.is_file():
+        raise Http404
+    return FileResponse(path.open("rb"), content_type="text/plain; charset=utf-8")
+
+
 @login_required
 def dashboard(request):
     jobs = request.user.video_jobs.all()
