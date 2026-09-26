@@ -1,4 +1,5 @@
 {% extends "site/base.html" %}
+{% load static %}
 {% block title %}New video — Cinetra{% endblock %}
 {% block content %}
 <div class="page-top"><a class="breadcrumb" href="{% url 'dashboard' %}">← MY STUDIO</a><span class="step-indicator"><b>01 Your idea</b><span>—</span>02 Review<span>—</span>03 Video</span></div>
@@ -25,7 +26,7 @@
     <p class="fine-print planning-status" role="status" hidden>Finding reference material and shaping your story. This can take about a minute.</p>
   </form>
   <aside class="creation-side">
-    <div class="style-preview"><div class="preview-kicker">IDEA → STORY → VIDEO</div><div class="preview-orbit"><i></i><b></b></div><h3>Show what the words mean.</h3><div class="color-swatches"><i></i><i></i><i></i></div></div>
+    <div class="style-preview"><img src="{% static 'site/frames/process.jpg' %}" alt="An explanatory process scene from a finished Cinetra video" width="1280" height="720"><div class="preview-kicker">A FRAME FROM A FINISHED VIDEO</div><h3>Let the visuals do some explaining.</h3></div>
     <div class="side-note"><h3>Two ways to tell it</h3><p><b>Fun explainer:</b> a curiosity-led story with a lively hook and memorable examples.</p><p><b>Educational video:</b> a clear, focused explanation of the topic.</p><p>Both modes keep the same audience, depth, length and voice choices.</p><ul><li>Calm English narration and instrumental music</li><li>Readable diagrams, images and moving objects</li><li>One script and storyboard approval</li></ul><p class="fine-print">AI planning uses limited free-tier credits. There is no paid video API. Local hosting still has a cost.</p></div>
   </aside>
 </div>

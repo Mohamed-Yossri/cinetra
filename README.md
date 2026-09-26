@@ -10,7 +10,7 @@
 
 </div>
 
-![Cinetra website with its public SVM video demo](docs/images/website.png)
+![Cinetra's editorial website showing a frame from its finished SVM explainer](docs/images/website.png)
 
 Cinetra is a **video compiler**. It writes or accepts a narration script, turns it into an approved scene plan, then renders each beat with the simplest suitable local tool. It does not ask a video model to generate every frame. The current product makes 16:9 English **fun explainers** and **educational videos** from one website, with sign-up, sign-in, private projects and downloadable results.
 
