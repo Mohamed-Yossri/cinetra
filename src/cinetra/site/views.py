@@ -24,6 +24,7 @@ from cinetra.visual_plan import VisualPlan
 from cinetra.visual_director import VisualPlanningError, recipe_actions
 from cinetra.nim import NIMClient, NIMError
 from cinetra.tutor import answer_question
+from cinetra.asset_staging import AssetStagingError, stage_assets
 from cinetra.research import lookup_sources
 from .forms import LessonForm, ProjectForm, SigninForm, SignupForm, LESSON_AUDIENCES, LESSON_VOICES
 from .lifecycle import job_mutation_lock, serialized_job_mutation
@@ -424,6 +425,28 @@ def revise_lesson(request, pk):
 @login_required
 @require_POST
 def approve(request, pk):
+    # Resolve exact image bytes before the render reservation. Network work stays
+    # outside the mutation lock; the storyboard hash is checked again inside it.
+    preview = own_job(request, pk)
+    if preview.status in ("draft", "failed", "cancelled") and preview.storyboard.get("kind") == "education":
+        preview_plan = LessonPlan.model_validate(preview.storyboard)
+        if preview_plan.schema_version == 3:
+            preview_hash = digest(preview_plan)
+            if preview.status == "draft" and request.POST.get("review_hash") != preview_hash:
+                messages.error(request, "This storyboard changed since you opened it. Review the current version before approving.")
+                return redirect("job", pk=pk)
+            try:
+                stage_assets(preview_plan, job_directory(preview), preview_hash)
+            except AssetStagingError as exc:
+                action = ("Edit that scene's image query or choose another visual before approving."
+                          if preview.status == "draft" else
+                          "Create an editable revision to change that scene before approving it again.")
+                messages.error(request, f"Scene {exc.beat_id} has no suitable licensed image. {action}")
+                return redirect("job", pk=pk)
+            except Exception as exc:
+                logger.warning("Image staging failed: exception=%s", type(exc).__name__)
+                messages.error(request, "The studio could not check the required images right now. Try again later.")
+                return redirect("job", pk=pk)
     # Serialize quota accounting and approval across HTTP threads/processes on this local installation.
     with job_mutation_lock():
         job = own_job(request, pk)

@@ -310,7 +310,7 @@ def _repair_visuals(client, chunks: list[str], suggestions: list, subject: str) 
         "Repair only these missing educational video visuals. Return JSON only: "
         '{"beats":[{"index":1,"visual_plan":{"kind":"image","asset_query":"concrete object"}}]}. '
         "Index is the original 1-based scene number. One item for EVERY numbered scene below. "
-        "Choose image for a real person, place or object with a concrete 2-5 word Wikimedia "
+        "Choose image for a real person, place or object with a common, concrete 2-3 word Wikimedia "
         "Commons search query; process only for actual ordered stages with 2-6 labels; "
         "comparison only for genuinely contrasted concepts with 2-6 labels; orbit or wave "
         "only when narrated. Use illustration for an original conceptual image, with a "

@@ -250,7 +250,8 @@ def _caption_block(index, start, end, text, *, webvtt=False):
     return f"{index}\n{begin} --> {finish}\n{text}\n"
 
 
-def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_client=None) -> Path:
+def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_client=None,
+                  staged_assets=None) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     voices = synthesize_voice(plan, directory)
     clips, sources, subtitles, cursor, fallback_count, missing_assets = [], [], [], 0.0, 0, 0
@@ -268,6 +269,14 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
                 source = generate_illustration(beat.visual_plan.image_prompt, plan.style, photo)
             except Exception as exc:
                 raise VisualRenderError(beat.id, "The approved illustration could not be generated on the studio GPU. No slide substitute was published.") from exc
+        elif beat.visual_plan and beat.visual_plan.kind in {"image", "cutout"} and staged_assets is not None:
+            from .visual_runtime import VisualRenderError
+            import shutil
+            staged = staged_assets.get(beat.id)
+            if staged is None:
+                raise VisualRenderError(beat.id, "The approved licensed image is missing from staging.")
+            shutil.copyfile(staged[0], photo)
+            source = staged[1]
         else:
             source = licensed_image(asset_query, photo, transparent=beat.visual == "cutout") if beat.visual in ("image", "cutout") else None
         if source:

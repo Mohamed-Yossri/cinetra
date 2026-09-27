@@ -19,7 +19,8 @@ only when the narration gives explicit numbers (matching labels and values). The
 math examples are illustrative, not measurements. Use network for connected nodes
 with moving signals, process for actual ordered stages, comparison for genuinely
 contrasted concepts; these three need 2-6 short labels supported by narration.
-Use image for a real person/place/object with a concrete 2-5 word Commons asset_query;
+Use image for a real person/place/object with a common, concrete 2-3 word Commons
+asset_query (for example "clear blue sky", not "sky blue scattered light");
 never search abstract ideas or full sentences. Use illustration for a conceptual
 picture or tangible analogy: give image_prompt with visible objects and composition,
 no text, logos, charts or equations. At most two illustrations per video.

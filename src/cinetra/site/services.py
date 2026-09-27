@@ -7,6 +7,7 @@ from cinetra.cli import digest, render_job
 from cinetra.contracts import SceneSpec, StyleContract, Storyboard
 from cinetra.education import LessonPlan
 from cinetra.education_media import render_lesson
+from cinetra.asset_staging import staged_assets
 from cinetra.nim import NIMClient
 from cinetra.visual_runtime import VisualRenderError
 from .models import VideoJob
@@ -93,7 +94,13 @@ def execute_job(job):
                                   if needs_generation else None)
             except RuntimeError:
                 diagram_client = None
-            output = render_lesson(board, run, on_progress=progress, diagram_client=diagram_client)
+            cached_images = staged_assets(board, root, job.approval_hash) if board.schema_version == 3 else None
+            if board.schema_version == 3 and cached_images is None and any(
+                beat.visual_plan.kind in {"image", "cutout"} for beat in board.beats
+            ):
+                raise VisualRenderError("images", "The approved image files are missing from staging. No new asset was silently substituted.")
+            output = render_lesson(board, run, on_progress=progress, diagram_client=diagram_client,
+                                   staged_assets=cached_images)
         else:
             output = render_job(run, max_calls=6, on_progress=progress)
         # Atomic publish: downloads never see a partially encoded file.

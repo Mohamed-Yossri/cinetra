@@ -23,7 +23,7 @@
 {% elif job.is_active %}
   <section class="render-state panel" data-status-url="{% url 'status' job.pk %}" data-current-status="{{ job.status }}"><div class="spinner-orbit" aria-hidden="true"><span></span></div><span class="eyebrow">MAKING YOUR VIDEO</span><h2>Voice and visuals are coming together.</h2><p id="render-stage" aria-live="polite">{{ job.stage }}</p><div class="progress-track"><div id="render-progress" style="width:{{ job.progress }}%"></div></div><small>You can leave this page and return later.</small>{% if job.status == "queued" %}<form action="{% url 'cancel' job.pk %}" method="post">{% csrf_token %}<button class="text-button">Cancel queued render</button></form>{% endif %}</section>
 {% elif job.status == "failed" or job.status == "cancelled" %}
-  <div class="notice error"><h3>This render needs another take.</h3><p>{{ job.error|default:'Your approved plan is saved.' }}</p><form action="{% url 'approve' job.pk %}" method="post">{% csrf_token %}<button class="button small">Retry approved plan ↗</button></form></div>
+  <div class="notice error"><h3>This render needs another take.</h3><p>{{ job.error|default:'Your approved plan is saved.' }}</p>{% if 'No suitable licensed image' in job.error %}<p>Create an editable version below to change the unavailable image scene before approving a new render.</p>{% else %}<form action="{% url 'approve' job.pk %}" method="post">{% csrf_token %}<button class="button small">Retry approved plan ↗</button></form>{% endif %}</div>
 {% endif %}
 {% if plan.schema_version == 3 %}
   {% if job.status == "failed" or job.status == "cancelled" or job.status == "complete" %}

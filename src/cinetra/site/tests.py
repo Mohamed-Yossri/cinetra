@@ -493,17 +493,57 @@ class StudioTests(TestCase):
         self.client.post(reverse("edit_beat", args=[job.pk, 0]), {**data, "recipe": "static_card"})
         job.refresh_from_db()
         self.assertEqual(job.storyboard, before)
-        self.approve(job)
+        with patch("cinetra.site.views.stage_assets", return_value={}):
+            self.approve(job)
         job.refresh_from_db()
         frozen_hash, frozen_time = job.approval_hash, job.approved_at
         self.assertEqual(job.status, "queued")
         self.assertEqual(self.client.post(reverse("edit_beat", args=[job.pk, 0]), data).status_code, 409)
         self.client.post(reverse("cancel", args=[job.pk]))
-        self.approve(job)
+        with patch("cinetra.site.views.stage_assets", return_value={}):
+            self.approve(job)
         job.refresh_from_db()
         self.assertEqual((job.approval_hash, job.approved_at), (frozen_hash, frozen_time))
         self.client.force_login(self.other)
         self.assertEqual(self.client.post(reverse("edit_beat", args=[job.pk, 0]), data).status_code, 404)
+
+    def test_missing_image_blocks_approval_before_render_reservation(self):
+        from cinetra.asset_staging import AssetStagingError
+
+        self.client.force_login(self.user)
+        job = self.lesson_project(animated=True)
+        beat = job.storyboard["beats"][0]
+        beat["visual_plan"] = {"kind": "image", "asset_query": "unavailable subject",
+                               "actions": ["Show the image", "Move across the image"]}
+        beat["visual"] = "image"
+        beat["renderer"] = "revideo"
+        job.save(update_fields=["storyboard"])
+        with patch("cinetra.site.views.stage_assets", side_effect=AssetStagingError("beat-01")):
+            response = self.approve(job)
+        self.assertEqual(response.status_code, 302)
+        job.refresh_from_db()
+        self.assertEqual(job.status, "draft")
+        self.assertEqual(RenderReservation.objects.count(), 0)
+        self.assertContains(self.client.get(reverse("job", args=[job.pk])), "no suitable licensed image")
+
+    def test_worker_never_researches_an_approved_image_when_staging_is_missing(self):
+        job = self.lesson_project(animated=True)
+        beat = job.storyboard["beats"][0]
+        beat["visual_plan"] = {"kind": "image", "asset_query": "blue sky",
+                               "actions": ["Show the image", "Move across the image"]}
+        beat["visual"] = "image"
+        beat["renderer"] = "revideo"
+        job.status = "rendering"
+        job.attempts = 1
+        job.approved_at = timezone.now()
+        job.approval_hash = digest(LessonPlan.model_validate(job.storyboard))
+        job.save()
+        with patch("cinetra.site.services.render_lesson") as render:
+            execute_job(job)
+            render.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, "failed")
+        self.assertIn("missing from staging", job.error)
 
     def test_required_visual_failure_stays_failed_and_does_not_publish_video(self):
         from cinetra.visual_runtime import VisualRenderError
