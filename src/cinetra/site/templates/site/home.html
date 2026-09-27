@@ -1,23 +1,26 @@
 {% extends "site/base.html" %}
-{% load static %}
-{% block title %}Cinetra — Explainer videos from a script{% endblock %}
 {% block content %}
-<div class="home-shell">
-  <section class="home-intro" aria-labelledby="home-title">
-    <div class="home-intro-main"><span class="desk-label">CINETRA / VIDEO WORKSPACE</span><h1 id="home-title">Explain it<br>on screen.</h1></div>
-    <div class="home-intro-aside"><p>Turn a topic or your own script into a narrated educational video. Read the storyboard first. Then let Cinetra draw, animate and assemble the scenes.</p><a class="button" href="{% if user.is_authenticated %}{% url 'lesson_create' %}{% else %}{% url 'signup' %}{% endif %}">Start a video <span aria-hidden="true">↗</span></a><span>English narration / 16:9 / no paid video model</span></div>
-  </section>
-
-  <section class="sample-film" id="see-it" aria-labelledby="sample-title">
-    <div class="sample-bar"><span><b class="live-mark" aria-hidden="true"></b> FINISHED EXAMPLE</span><span>01:30 &nbsp;·&nbsp; SUPPORT VECTOR MACHINES</span></div>
-    <video controls preload="metadata" poster="{% static 'site/frames/boundary.jpg' %}" src="{% url 'demo' %}" aria-label="Animated support vector machine explanation made with Cinetra"><track kind="captions" src="{% url 'demo_captions' %}" srclang="en" label="English captions"></video>
-    <div class="sample-caption"><div><h2 id="sample-title">Finding the boundary</h2><p>An SVM explanation with an original illustration, animated decision boundaries, support vectors and a transformation into three dimensions. English narration and captions bring the scenes together.</p></div><div class="sample-links"><a href="{% url 'demo_credits' %}">Image credits ↗</a><a href="{% url 'demo_references' %}">Reference notes ↗</a></div></div>
-  </section>
-
-  <section class="scene-study" aria-labelledby="scene-study-title"><div class="study-heading"><span class="desk-label">ANATOMY OF A SCENE</span><h2 id="scene-study-title">The words decide what moves.</h2><p>A real beat from the film above, shown from narration to finished frame.</p></div>
-    <div class="study-grid"><div class="study-script"><span>01 &nbsp; NARRATION</span><blockquote>“Several lines can separate these groups. For this separable case, the support vector machine seeks the widest margin.”</blockquote></div><div class="study-direction"><span>02 &nbsp; VISUAL DIRECTION</span><p>Plot two classes. Draw a separating line. Widen the margin until the nearest points constrain it.</p><small>TRUSTED MANIM ANIMATION</small></div><figure class="study-frame"><img src="{% static 'site/frames/boundary.jpg' %}" width="1280" height="720" loading="lazy" alt="Actual film frame showing two classes separated by a decision boundary"><figcaption>03 &nbsp; RENDERED FRAME / ILLUSTRATIVE EXAMPLE</figcaption></figure></div>
-  </section>
-
-  <section class="home-end"><div><span class="desk-label">START A PROJECT</span><h2>Bring a topic or a script.</h2></div><a class="button" href="{% if user.is_authenticated %}{% url 'lesson_create' %}{% else %}{% url 'signup' %}{% endif %}">Create a video <span aria-hidden="true">↗</span></a></section>
-</div>
+    <section class="hero"><div class="hero-copy"><div class="eyebrow"><span class="tiny-dot"></span> A NEW WAY TO MAKE VIDEO</div><h1>Your next idea.<br><em>Explained.</em></h1><p>Turn an idea into a fun explainer or a focused educational video. Shape the story, choose your narrator, and bring it to life with diagrams, moving images and music.</p><div class="hero-actions"><a class="button"
+   href="{% if user.is_authenticated %}{% url 'lesson_create' %}{% else %}{% url 'signup' %}{% endif %}">Create a video <span>↗</span></a><a class="text-link" href="#see-it">See it in action ↓</a></div><div class="hero-caption">No paid video models. No credit card. Just a place to begin.</div></div><div class="hero-art" aria-hidden="true"><div class="art-grid"></div><div class="art-label">FROM A THOUGHT TO A FRAME</div><div class="orbit-ring r1"></div><div class="orbit-ring r2"></div><div class="planet star"></div><div class="planet satellite"></div><div class="art-prompt">“Make a little world move.”<span>↗</span></div><div class="art-foot"><span>SCENE 01 / IN MOTION</span><span>00:05</span></div></div></section>
+    <section class="how">
+        <div>
+            <span class="step-number">01</span>
+            <h3>Start with a topic or script</h3>
+            <p>Choose a fun explainer or an educational video. Both let you set the audience, depth, length and voice.</p>
+        </div>
+        <div>
+            <span class="step-number">02</span>
+            <h3>Make it your story</h3>
+            <p>Review the exact script and visuals before approving the video.</p>
+        </div>
+        <div>
+            <span class="step-number">03</span>
+            <h3>Let it move</h3>
+            <p>We narrate, illustrate, animate and mix your video. Your MP4 is ready to share.</p>
+        </div>
+    </section>
+    <section class="demo-section" id="see-it"><div><div class="eyebrow">MADE WITH CINETRA</div><h2>How does a machine<br>find the boundary?</h2><p>An SVM explanation with an original illustration, animated decision boundaries, support vectors and a transformation into three dimensions. English narration and captions bring the scenes together.</p><span class="pill">Illustration + mathematical animation + object motion</span><p><a href="{% url 'demo_credits' %}">Image credits</a> · <a href="{% url 'demo_references' %}">Reference notes</a></p></div><video controls
+       preload="metadata"
+       src="{% url 'demo' %}"
+       aria-label="Animated support vector machine explanation made with Cinetra"><track kind="captions" src="{% url 'demo_captions' %}" srclang="en" label="English captions"></video></section>
 {% endblock %}
