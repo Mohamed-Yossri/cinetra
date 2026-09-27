@@ -12,11 +12,23 @@ with narrated scenes, mathematical animation, motion graphics and images.</p>
 <p>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.11 or newer"></a>
   <a href="https://www.djangoproject.com/"><img src="https://img.shields.io/badge/Django-5.2-285D49?logo=django&amp;logoColor=white" alt="Django 5.2"></a>
+  <a href="#technology-stack"><img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript 5.8"></a>
+  <a href="#technology-stack"><img src="https://img.shields.io/badge/Database-SQLite-426782?logo=sqlite&amp;logoColor=white" alt="Database: SQLite"></a>
+</p>
+<p>
   <a href="https://www.manim.community/"><img src="https://img.shields.io/badge/Animation-Manim-4B7F6C" alt="Animation with Manim"></a>
   <a href="https://github.com/redotvideo/revideo"><img src="https://img.shields.io/badge/Motion-Revideo-6759A6" alt="Motion graphics with Revideo"></a>
   <a href="https://github.com/thewh1teagle/kokoro-onnx"><img src="https://img.shields.io/badge/Voice-Kokoro-B26B3D" alt="Narration with Kokoro"></a>
-  <a href="https://build.nvidia.com/"><img src="https://img.shields.io/badge/AI-NVIDIA_NIM-567C16?logo=nvidia&amp;logoColor=white" alt="AI planning with NVIDIA NIM"></a>
+  <a href="#technology-stack"><img src="https://img.shields.io/badge/Media-FFmpeg-497C38?logo=ffmpeg&amp;logoColor=white" alt="Media composition with FFmpeg"></a>
 </p>
+<p>
+  <a href="https://build.nvidia.com/"><img src="https://img.shields.io/badge/AI-NVIDIA_NIM-567C16?logo=nvidia&amp;logoColor=white" alt="AI planning with NVIDIA NIM"></a>
+  <a href="#technology-stack"><img src="https://img.shields.io/badge/Images-Z--Image--Turbo-87547B" alt="Local illustrations with Z-Image-Turbo"></a>
+  <a href="#technology-stack"><img src="https://img.shields.io/badge/Inference-PyTorch-B2573C?logo=pytorch&amp;logoColor=white" alt="Local image inference with PyTorch"></a>
+  <a href="#technology-stack"><img src="https://img.shields.io/badge/Hosting-Lightning_AI-7053A3" alt="Hosting on Lightning AI"></a>
+</p>
+
+<p><sub>Core technologies · <a href="#technology-stack">Full stack and responsibilities</a></sub></p>
 
 <p><strong><a href="https://mohamed-yossri.github.io/cinetra-link/">Open Cinetra ↗</a></strong>
   &nbsp; · &nbsp; <a href="examples/cinetra-explainer-demo.mp4">Watch the 90-second demo</a>
@@ -31,7 +43,9 @@ with narrated scenes, mathematical animation, motion graphics and images.</p>
 <p align="center">
   <a href="#what-you-can-make">Features</a> ·
   <a href="#see-it-in-action">Demo</a> ·
-  <a href="#how-it-works">How it works</a> ·
+  <a href="#pipeline">Pipeline</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#technology-stack">Tech stack</a> ·
   <a href="#run-it">Setup</a> ·
   <a href="#current-scope">Current scope</a> ·
   <a href="#repository-map">Repository map</a>
@@ -70,8 +84,7 @@ These are frames from the actual 90.39-second, 1280×720, 30 fps export. The exa
 
 Writing runs in the background: outline, short draft or connected sections, editorial review, then visual batches. Completed steps survive interruptions. See [the writing workflow](docs/narrative-planning.md) for limits and research.
 
-<details>
-<summary><strong>Explore the rendering pipeline</strong></summary>
+## Pipeline
 
 ```mermaid
 flowchart LR
@@ -98,10 +111,7 @@ flowchart LR
 
 The storyboard is a versioned `LessonPlan`. It contains the **exact narration and visual recipe** for every beat, the style contract and any source notes. Licensed images can be checked and previewed before approval; approval checks all required images and the render reuses those exact downloaded files. Its approval hash is checked again before rendering; retries keep the same approved plan. Kokoro's measured speech length sets scene timing. A required visual that fails in a new plan stops the export instead of silently becoming a slide.
 
-</details>
-
-<details>
-<summary><strong>Explore the application architecture</strong></summary>
+## Architecture
 
 ```mermaid
 flowchart TB
@@ -121,7 +131,28 @@ The web process, planning worker and render worker run on the **same Lightning S
 
 Read the [architecture and contracts](docs/education-architecture.md) for renderer behavior, timing, isolation and recovery.
 
-</details>
+## Technology stack
+
+The badges highlight the main technologies. The implementation also includes the model runtimes, media tools, data sources and supporting libraries below.
+
+| Layer | Technologies | Role in Cinetra |
+| --- | --- | --- |
+| Website | Python 3.11+, Django 5.2, Django templates, HTML, CSS, JavaScript | Accounts, project workspace, storyboard review, video player and tutor chat. |
+| Persistence and workers | SQLite, Django ORM, custom `planning_worker` and `render_worker` commands | Store projects, approvals, conversations, quota ledgers and resumable work on one Studio. |
+| AI planning and tutoring | NVIDIA NIM, OpenAI Python SDK as its API client | Outline, narration, editorial review, visual planning, tutor answers and bounded custom Manim generation. The configured default is **Nemotron 3 Super 120B A12B**. |
+| Vision review | NVIDIA NIM; **Llama 3.2 11B Vision Instruct** default | Bounded frame review in the custom generated-Manim path; conditional on that route. |
+| Mathematical animation | Manim Community 0.19, Cairo, Pango | Render mathematical mechanisms, plots and labeled diagrams. |
+| Motion graphics | Revideo 0.11, TypeScript 5.8, Node.js 22, Vite | Execute trusted scene templates for object motion, processes, comparisons and animated images. |
+| Narration | Kokoro ONNX, ONNX Runtime, SoundFile | Synthesize speech locally on CPU and measure the actual audio used to time scenes. |
+| Local illustrations | Z-Image-Turbo, PyTorch with CUDA, Diffusers, Transformers, Accelerate, Safetensors, Hugging Face Hub | Generate still artwork on the L4 in a separate environment; pinned weights are cached locally. Installed on the current Studio, optional on a fresh host. |
+| Media and music | FFmpeg, ffprobe, NumPy, SoundFile | Inspect and compose clips, mix narration with procedural instrumental music, and encode the final H.264/AAC video. |
+| Images and references | Wikimedia Commons, English Wikipedia | Retrieve licensed image assets with credits and bounded reference excerpts for review. |
+| Validation and utilities | Pydantic, Pillow, NumPy, psutil | Validate storyboard contracts, inspect images/frames, measure motion and manage render processes. |
+| Serving and isolation | Gunicorn, WhiteNoise, bubblewrap, systemd | Serve Django/static assets, isolate generated Manim without network access, and supervise the web and worker processes. |
+| Hosting | Lightning AI Studio, NVIDIA L4; GitHub Pages | Run the app and render workloads on Lightning. GitHub Pages provides the stable launcher link. |
+| Development | uv, npm, pytest, Django test runner, TypeScript compiler | Install environments and validate Python, website and animation-template changes. |
+
+Dependency versions are recorded in [`pyproject.toml`](pyproject.toml), [`requirements.lock`](requirements.lock) and [`revideo/package-lock.json`](revideo/package-lock.json). The separate illustration environment is pinned in [`setup-illustrations.sh`](scripts/setup-illustrations.sh); configurable NIM model defaults live in [`nim.py`](src/cinetra/nim.py).
 
 ## Run it
 
