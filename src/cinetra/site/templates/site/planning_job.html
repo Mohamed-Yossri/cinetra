@@ -1,0 +1,32 @@
+{% extends "site/base.html" %}
+{% block title %}{{ job.title }} — Cinetra{% endblock %}
+{% block content %}
+<div class="page-top"><a class="breadcrumb" href="{% url 'dashboard' %}">← MY STUDIO</a><span class="pill">{{ job.get_status_display }}</span></div>
+<div class="page-heading"><div><h1>{{ job.title }}</h1><p>Building the explanation before choosing its scenes.</p></div></div>
+{% if job.is_active %}
+<section class="render-state panel" data-status-url="{% url 'status' job.pk %}" data-current-status="{{ job.status }}">
+  <div class="spinner-orbit" aria-hidden="true"><span></span></div><h2>Writing your video</h2>
+  <p id="render-stage" aria-live="polite">{{ job.stage }}</p>
+  <div class="progress-track"><div id="render-progress" style="width:{{ job.progress }}%"></div></div>
+  <p>You can leave this page. Completed sections are saved, and nothing renders before your storyboard approval.</p>
+  {% if job.status == "planning_queued" %}<form method="post" action="{% url 'cancel' job.pk %}">{% csrf_token %}<button class="text-button">Cancel queued planning</button></form>{% endif %}
+</section>
+{% else %}
+<section class="panel"><h2>Your writing progress is saved</h2><p>{{ job.error|default:job.stage }}</p>
+  {% if can_resume %}<form method="post" action="{% url 'resume_planning' job.pk %}">{% csrf_token %}<button class="button">Resume planning →</button></form>{% endif %}
+</section>
+{% endif %}
+{% if outline %}<section class="panel"><h2>The planned explanation</h2><p>{{ outline.goal }}</p><p>{{ outline.scope_note }}</p><ol>{% for section in outline.sections %}<li><b>{{ section.title }}</b> — {{ section.purpose }}</li>{% endfor %}</ol></section>{% endif %}
+{% if saved_script %}<section class="panel"><h2>Saved narration</h2>
+  {% if job.is_active %}<p>{{ saved_script }}</p>{% else %}
+  <form method="post" action="{% url 'lesson_create' %}" class="form-stack">{% csrf_token %}
+    <input type="hidden" name="title" value="{{ job.title }}"><input type="hidden" name="subject" value="{{ job.planning_request.subject }}">
+    <input type="hidden" name="mode" value="{{ job.planning_request.mode }}"><input type="hidden" name="audience" value="{{ job.planning_request.audience }}">
+    <input type="hidden" name="density" value="{{ job.planning_request.density }}"><input type="hidden" name="voice" value="{{ job.planning_request.voice }}">
+    <input type="hidden" name="duration_mode" value="{{ job.planning_request.duration_mode }}"><input type="hidden" name="target_seconds" value="{{ job.planning_request.target_seconds|default_if_none:'' }}">
+    <label>Edit or copy this narration<textarea name="script" rows="12" maxlength="6000">{{ saved_script }}</textarea></label>
+    <button class="button secondary">Use this script in a new draft</button><small>This uses a new planning allowance. Your edited words will be preserved.</small>
+  </form>{% endif %}
+</section>{% endif %}
+{% if not job.is_active %}<form class="delete-form" method="post" action="{% url 'delete' job.pk %}" data-confirm="Delete this project and its saved writing?">{% csrf_token %}<button class="text-button danger">Delete project</button></form>{% endif %}
+{% endblock %}

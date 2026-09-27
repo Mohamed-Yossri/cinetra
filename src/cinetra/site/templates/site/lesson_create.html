@@ -17,12 +17,14 @@
       <div class="field">{{ form.density.label_tag }}{{ form.density }}{{ form.density.errors }}</div>
     </div>
     <div class="form-grid">
-      <div class="field">{{ form.length.label_tag }}{{ form.length }}{{ form.length.errors }}</div>
+      <div class="field">{{ form.duration_mode.label_tag }}{{ form.duration_mode }}{{ form.duration_mode.errors }}</div>
       <div class="field">{{ form.voice.label_tag }}{{ form.voice }}{{ form.voice.errors }}</div>
     </div>
-    <p class="fine-print">Narration is in English. Target length guides drafted scripts; a script you provide keeps its own length. Every video uses a widescreen 16:9 canvas.</p>
+    <div class="field" data-duration-target>{{ form.target_seconds.label_tag }}{{ form.target_seconds }}{{ form.target_seconds.errors }}</div>
+    <p class="fine-print" id="duration-description" aria-live="polite">Automatic fits the audience and depth without filling a timer. Current videos support up to roughly five minutes.</p>
+    <p class="fine-print">Narration is in English. Times are estimates; we never pad or cut speech to hit a timer. A script you provide keeps its wording. Every video uses a widescreen 16:9 canvas.</p>
     <div class="form-bottom"><span>Review everything before rendering.</span><button class="button" data-planning-submit>Plan my video <span>→</span></button></div>
-    <p class="fine-print planning-status" role="status" hidden>Finding reference material and shaping your story. This can take about a minute.</p>
+    <p class="fine-print planning-status" role="status" hidden>Saving your idea. Planning continues in the background; you can leave and return.</p>
   </form>
   <aside class="creation-side">
     <div class="style-preview"><div class="preview-kicker">IDEA → STORY → VIDEO</div><div class="preview-orbit"><i></i><b></b></div><h3>Show what the words mean.</h3><div class="color-swatches"><i></i><i></i><i></i></div></div>

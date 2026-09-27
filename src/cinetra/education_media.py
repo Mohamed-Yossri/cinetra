@@ -197,7 +197,7 @@ def synthesize_voice(plan: LessonPlan, directory: Path) -> list[NarrationAudio]:
         # Quantize the visual tail to the frame clock before encoding. Captions
         # always stop at the end of speech, not at the end of that tail.
         visual_duration = math.ceil((spoken + .45) * plan.style.fps) / plan.style.fps
-        if plan.schema_version == 3:
+        if plan.schema_version >= 3:
             # Short hooks are valid narration. The trusted animation engines
             # need a two-second timeline; pad silence without changing speech.
             visual_duration = max(2.0, visual_duration)
@@ -456,7 +456,7 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
         "approved_plan_sha256": digest(plan), "sha256": output_hash,
         "timings": {"voice_seconds": round(voice_seconds, 3), "total_seconds": round(time.monotonic() - started, 3)},
         "visual_quality": {
-            "policy": "required_visuals_no_card_substitution" if plan.schema_version == 3 else "legacy_fallbacks_allowed",
+            "policy": "required_visuals_no_card_substitution" if plan.schema_version >= 3 else "legacy_fallbacks_allowed",
             "animated_scenes": sum(bool(report["motion_check"]) for report in beat_reports),
             "card_scenes": sum(report["actual_renderer"] == "local_card" for report in beat_reports),
         },

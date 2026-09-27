@@ -63,7 +63,8 @@ class NIMClient:
     _lock = threading.Lock()
     _concurrency = threading.BoundedSemaphore(2)
 
-    def __init__(self, max_calls=8, *, timeout=90, max_elapsed=None, planning=False, max_attempts=3):
+    def __init__(self, max_calls=8, *, timeout=90, max_elapsed=None, planning=False, max_attempts=3,
+                 before_request=None):
         if max_attempts not in (1, 2, 3):
             raise ValueError("Provider attempts must be between one and three")
         key = os.getenv("NVIDIA_NIM_API_KEY") or os.getenv("NVIDIA_KEY")
@@ -85,6 +86,7 @@ class NIMClient:
         self.planning = planning
         self.max_attempts = max_attempts
         self.budget_lock = threading.Lock()
+        self.before_request = before_request
 
     def complete(self, prompt, *, image: Path | None = None, vision=False, max_tokens=3500):
         if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 1 <= max_tokens <= 3500:
@@ -117,6 +119,8 @@ class NIMClient:
                 if self.calls >= self.max_calls:
                     raise NIMError("budget")
                 self.calls += 1
+            if self.before_request:
+                self.before_request()
             try:
                 remaining = self.deadline - time.monotonic() if self.deadline is not None else None
                 if remaining is not None and remaining <= 0:

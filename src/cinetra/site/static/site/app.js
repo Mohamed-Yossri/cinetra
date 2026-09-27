@@ -68,7 +68,7 @@ if (render) {
     } catch {
       if (active) {
         document.querySelector("#render-stage").textContent =
-          "Reconnecting to your render…";
+          "Reconnecting to your project…";
       }
     } finally {
       polling = false;
@@ -100,6 +100,21 @@ if (videoForm) {
   }
   mode.addEventListener("change", updateMode);
   updateMode();
+  const durationMode = videoForm.querySelector("#id_duration_mode");
+  const target = videoForm.querySelector("[data-duration-target]");
+  function updateDuration() {
+    if (!durationMode || !target) return;
+    const automatic = durationMode.value === "auto";
+    target.hidden = automatic;
+    target.querySelector("select").disabled = automatic;
+    videoForm.querySelector("#duration-description").textContent = automatic
+      ? "Fit the audience and depth without filling a timer. Current videos support up to roughly five minutes."
+      : durationMode.value === "aim"
+        ? "Aim near this time when useful explanations justify it. A focused topic can finish sooner."
+        : "Prioritize essential points and leave out optional detail. The time budget is approximate; natural speech varies.";
+  }
+  durationMode?.addEventListener("change", updateDuration);
+  updateDuration();
   videoForm.addEventListener("submit", (event) => {
     const button = videoForm.querySelector("[data-planning-submit]");
     if (button.disabled) {
@@ -112,6 +127,7 @@ if (videoForm) {
   });
   window.addEventListener("pageshow", () => {
     updateMode();
+    updateDuration();
     const button = videoForm.querySelector("[data-planning-submit]");
     button.disabled = false;
     button.textContent = "Plan my video →";

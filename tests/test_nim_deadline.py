@@ -5,6 +5,17 @@ import pytest
 from cinetra.nim import NIMClient, NIMError, ModelLimiter
 
 
+def test_persistent_budget_hook_runs_before_http_and_can_prevent_it(monkeypatch):
+    monkeypatch.setenv("NVIDIA_KEY", "test-only")
+    def exhausted():
+        raise RuntimeError("Persistent quota exhausted")
+    client = NIMClient(before_request=exhausted)
+    monkeypatch.setattr(client.client.chat.completions, "create",
+                        lambda **kwargs: pytest.fail("Unreserved request reached the provider"))
+    with pytest.raises(RuntimeError, match="Persistent quota"):
+        client.complete("Draft")
+
+
 def test_expired_planning_budget_never_sends_a_request(monkeypatch):
     monkeypatch.setenv("NVIDIA_KEY", "test-only")
     client = NIMClient(max_calls=3, timeout=15, max_elapsed=0)

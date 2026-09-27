@@ -51,6 +51,8 @@ flowchart LR
     N --> O["MP4 + captions + credits + manifest"]
 ```
 
+New videos use automatic duration by default. Optional time targets guide scope without requiring filler. Writing runs in the background: outline, short draft or connected sections, editorial review, then visual batches. Completed steps survive interruptions. See [the writing workflow](docs/narrative-planning.md) for limits and research. Current exports remain bounded to roughly five minutes.
+
 The storyboard is a versioned `LessonPlan`. It contains the **exact narration and visual recipe** for every beat, the style contract and any source notes. Licensed images can be checked and previewed before approval; approval checks all required images and the render reuses those exact downloaded files. Its approval hash is checked again before rendering; retries keep the same approved plan. Kokoro's measured speech length sets scene timing. A required visual that fails in a new plan stops the export instead of silently becoming a slide.
 
 ## Architecture
@@ -59,7 +61,7 @@ The storyboard is a versioned `LessonPlan`. It contains the **exact narration an
 flowchart TB
     U["Browser: create, review, approve, download"] --> W["Django web app"]
     W <--> DB["SQLite: users, projects, approvals, quotas, queue"]
-    W --> P["NIM planning client + bounded reference lookup"]
+    DB <--> P["Planning worker: outline, sections, review, visuals"]
     P --> W
     DB <--> Q["Single render worker"]
     Q --> V["Kokoro voice + visual director"]
@@ -69,7 +71,7 @@ flowchart TB
     FS --> W
 ```
 
-The web process and worker run on the **same Lightning Studio**. Django handles authentication, sessions, CSRF and owner checks. SQLite keeps the queue and quota ledger across restarts. Generated Manim code runs inside bubblewrap without network access; Revideo executes a trusted template. The public [GitHub Pages link](https://mohamed-yossri.github.io/cinetra-link/) is a stable bookmark, while the Python app and all private video data stay on Lightning.
+The web process, planning worker and render worker run on the **same Lightning Studio**. Django handles authentication, sessions, CSRF and owner checks. SQLite keeps the queue and quota ledger across restarts. Generated Manim code runs inside bubblewrap without network access; Revideo executes a trusted template. The public [GitHub Pages link](https://mohamed-yossri.github.io/cinetra-link/) is a stable bookmark, while the Python app and all private video data stay on Lightning.
 
 | Area | Current implementation |
 | --- | --- |

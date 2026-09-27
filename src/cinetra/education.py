@@ -96,13 +96,20 @@ class LessonPlan(Contract):
     voice: str = "af_heart"
     beats: tuple[LessonBeat, ...] = Field(min_length=1, max_length=36)
     cost_ceiling_usd: Literal[0] = 0
-    schema_version: Literal[1, 2, 3] = 1
+    schema_version: Literal[1, 2, 3, 4] = 1
     mode: Literal["educational", "fun"] = "educational"
     audience: Literal["general", "beginners", "students", "advanced"] = "general"
     sources: tuple[ResearchSource, ...] = Field(default=(), max_length=3)
+    duration_mode: Literal["auto", "aim", "budget"] | None = None
+    target_seconds: Literal[60, 150, 270] | None = None
 
     @model_validator(mode="after")
     def unique_beats(self):
+        if self.schema_version < 4 and (self.duration_mode is not None or self.target_seconds is not None):
+            raise ValueError("Duration preferences require plan version 4")
+        if self.schema_version == 4:
+            if self.duration_mode is None or (self.duration_mode == "auto") != (self.target_seconds is None):
+                raise ValueError("Choose automatic timing or an explicit time preference")
         if len({beat.id for beat in self.beats}) != len(self.beats):
             raise ValueError("Beat IDs must be unique")
         total_words = sum(len(beat.narration.split()) for beat in self.beats)
@@ -112,7 +119,7 @@ class LessonPlan(Contract):
             raise ValueError("At most two generated diagrams are supported per lesson")
         if self.schema_version < 3 and any(beat.visual_plan or beat.renderer == "revideo" for beat in self.beats):
             raise ValueError("Executable visual recipes require plan version 3")
-        if self.schema_version == 3:
+        if self.schema_version >= 3:
             if any(not beat.visual_plan or beat.renderer != beat.visual_plan.engine for beat in self.beats):
                 raise ValueError("Every scene needs an executable visual recipe and its matching renderer")
             if any(beat.layout != "summary" or beat.labels for beat in self.beats):
@@ -147,10 +154,14 @@ class LessonPlan(Contract):
         if self.schema_version == 1:
             return self.model_dump_json(exclude={
                 "schema_version": True, "mode": True, "audience": True, "sources": True,
+                "duration_mode": True, "target_seconds": True,
                 "beats": {"__all__": {"source_ids", "layout", "labels", "visual_plan"}},
             })
         if self.schema_version == 2:
-            return self.model_dump_json(exclude={"beats": {"__all__": {"visual_plan"}}})
+            return self.model_dump_json(exclude={"duration_mode": True, "target_seconds": True,
+                                                "beats": {"__all__": {"visual_plan"}}})
+        if self.schema_version == 3:
+            return self.model_dump_json(exclude={"duration_mode", "target_seconds"})
         return self.model_dump_json()
 
 

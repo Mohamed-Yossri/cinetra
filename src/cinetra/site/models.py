@@ -8,6 +8,10 @@ from django.utils.functional import cached_property
 
 class VideoJob(models.Model):
     class Status(models.TextChoices):
+        PLANNING_QUEUED = "planning_queued", "Waiting to plan"
+        PLANNING = "planning", "Writing your video"
+        PLANNING_FAILED = "planning_failed", "Planning needs attention"
+        PLANNING_STOPPED = "planning_stopped", "Planning cancelled"
         DRAFT = "draft", "Ready for review"
         QUEUED = "queued", "Queued"
         RENDERING = "rendering", "Rendering"
@@ -36,6 +40,9 @@ class VideoJob(models.Model):
     fallback_count = models.PositiveSmallIntegerField(default=0)
     llm_calls = models.PositiveSmallIntegerField(default=0)
     attempts = models.PositiveSmallIntegerField(default=0)
+    planning_request = models.JSONField(default=dict, blank=True)
+    planning_state = models.JSONField(default=dict, blank=True)
+    planning_attempts = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         ordering = ["-created_at"]
@@ -46,7 +53,9 @@ class VideoJob(models.Model):
         if self.actual_duration is not None:
             return self.actual_duration
         if self.storyboard.get("kind") == "education":
-            return sum(len(beat["narration"].split()) for beat in self.storyboard["beats"]) / 2.5
+            from cinetra.education import estimated_seconds
+            words = sum(len(beat["narration"].split()) for beat in self.storyboard.get("beats", []))
+            return estimated_seconds(words) if words else 0
         return sum(s["duration"] for s in self.storyboard["scenes"])
 
     @cached_property
@@ -77,12 +86,16 @@ class VideoJob(models.Model):
     @property
     def scene_count(self):
         if self.storyboard.get("kind") == "education":
-            return len(self.storyboard["beats"])
+            return len(self.storyboard.get("beats", []))
         return len(self.storyboard["scenes"])
 
     @property
     def is_active(self):
-        return self.status in ("queued", "rendering")
+        return self.status in ("queued", "rendering", "planning_queued", "planning")
+
+    @property
+    def is_planning(self):
+        return self.status.startswith("planning")
 
 
 class AuthAttempt(models.Model):
@@ -118,4 +131,11 @@ class TutorTurn(models.Model):
 class TutorReservation(models.Model):
     """Shared free-tier tutor allowance, retained when a project is deleted."""
 
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class PlanningCall(models.Model):
+    """Actual request reservations survive retries, crashes and project deletion."""
+
+    job_id = models.UUIDField(db_index=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

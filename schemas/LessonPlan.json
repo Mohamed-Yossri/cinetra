@@ -28,7 +28,8 @@
           "default": "ffmpeg",
           "enum": [
             "manim",
-            "ffmpeg"
+            "ffmpeg",
+            "revideo"
           ],
           "title": "Renderer",
           "type": "string"
@@ -87,6 +88,17 @@
           "maxItems": 4,
           "title": "Labels",
           "type": "array"
+        },
+        "visual_plan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VisualPlan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -203,6 +215,131 @@
       },
       "title": "StyleContract",
       "type": "object"
+    },
+    "VisualPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "scatter",
+            "feature_space",
+            "bars",
+            "orbit",
+            "wave",
+            "network",
+            "process",
+            "comparison",
+            "image",
+            "illustration",
+            "cutout",
+            "kinetic",
+            "generated"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "focus": {
+          "default": "overview",
+          "enum": [
+            "overview",
+            "separate",
+            "margin",
+            "classify",
+            "transform",
+            "compare",
+            "flow",
+            "reveal"
+          ],
+          "title": "Focus",
+          "type": "string"
+        },
+        "labels": {
+          "default": [],
+          "items": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 6,
+          "title": "Labels",
+          "type": "array"
+        },
+        "values": {
+          "default": [],
+          "items": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "maxItems": 6,
+          "title": "Values",
+          "type": "array"
+        },
+        "points": {
+          "default": [],
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              {
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              {
+                "enum": [
+                  0,
+                  1
+                ],
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 40,
+          "title": "Points",
+          "type": "array"
+        },
+        "asset_query": {
+          "default": "",
+          "maxLength": 100,
+          "title": "Asset Query",
+          "type": "string"
+        },
+        "image_prompt": {
+          "default": "",
+          "maxLength": 600,
+          "title": "Image Prompt",
+          "type": "string"
+        },
+        "actions": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 3,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 2,
+          "title": "Actions",
+          "type": "array"
+        },
+        "illustrative": {
+          "default": true,
+          "title": "Illustrative",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "actions"
+      ],
+      "title": "VisualPlan",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -287,7 +424,9 @@
       "default": 1,
       "enum": [
         1,
-        2
+        2,
+        3,
+        4
       ],
       "title": "Schema Version",
       "type": "integer"
@@ -320,6 +459,40 @@
       "maxItems": 3,
       "title": "Sources",
       "type": "array"
+    },
+    "duration_mode": {
+      "anyOf": [
+        {
+          "enum": [
+            "auto",
+            "aim",
+            "budget"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duration Mode"
+    },
+    "target_seconds": {
+      "anyOf": [
+        {
+          "enum": [
+            60,
+            150,
+            270
+          ],
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Seconds"
     }
   },
   "required": [

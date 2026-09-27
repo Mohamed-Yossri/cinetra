@@ -20,6 +20,7 @@ from django.views.decorators.http import require_POST
 from cinetra.cli import digest
 from cinetra.contracts import Storyboard
 from cinetra.education import LessonPlan, plan_lesson, ScriptDraftError, estimated_seconds, TARGET_SECONDS
+from cinetra.narrative import NarrativeBrief, MAX_PLANNING_CALLS
 from cinetra.visual_plan import VisualPlan
 from cinetra.visual_director import VisualPlanningError, recipe_actions
 from cinetra.nim import NIMClient, NIMError
@@ -28,7 +29,7 @@ from cinetra.asset_staging import AssetStagingError, stage_assets, staged_assets
 from cinetra.research import lookup_sources
 from .forms import LessonForm, ProjectForm, SigninForm, SignupForm, LESSON_AUDIENCES, LESSON_VOICES
 from .lifecycle import job_mutation_lock, serialized_job_mutation
-from .models import AuthAttempt, VideoJob, RenderReservation, PlanningReservation, TutorTurn, TutorReservation
+from .models import AuthAttempt, VideoJob, RenderReservation, PlanningReservation, PlanningCall, TutorTurn, TutorReservation
 from .services import job_directory, make_board
 from .media_response import video_response
 
@@ -178,7 +179,7 @@ def dashboard(request):
             "page": page,
             "count": jobs.count(),
             "completed": jobs.filter(status="complete").count(),
-            "active": jobs.filter(status__in=["queued", "rendering"]).count(),
+            "active": jobs.filter(status__in=["queued", "rendering", "planning_queued", "planning"]).count(),
             "filter": status,
         },
     )
@@ -209,9 +210,25 @@ def create(request):
 
 @login_required
 def lesson_create(request):
-    form = LessonForm(request.POST or None, initial={"mode": "educational", "audience": "general", "voice": "af_heart", "density": "balanced", "length": "standard"})
+    form = LessonForm(request.POST or None, initial={"mode": "educational", "audience": "general", "voice": "af_heart", "density": "balanced", "length": "standard", "duration_mode": "auto", "target_seconds": 150})
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
+        if "duration_mode" in request.POST:
+            brief = NarrativeBrief.model_validate({key: data[key] for key in NarrativeBrief.model_fields})
+            with job_mutation_lock():
+                today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+                if PlanningReservation.objects.filter(created_at__gte=today).count() >= settings.WEB_PLANNING_DAILY_LIMIT:
+                    form.add_error(None, "Today's shared planning allowance is used. Your idea is kept here; return tomorrow.")
+                else:
+                    with transaction.atomic():
+                        PlanningReservation.objects.create(user=request.user)
+                        job = VideoJob.objects.create(user=request.user, title=brief.title,
+                            storyboard={"kind": "education", "mode": brief.mode, "beats": []},
+                            status="planning_queued", planning_request=brief.model_dump(mode="json"),
+                            stage="Waiting to plan your explanation…")
+                    return redirect("job", pk=job.pk)
+            return render(request, "site/lesson_create.html", {"form": form})
+        # Forms opened before this redesign still use the former bounded path.
         try:
             # Script, optional length repair, visuals and optional visual repair
             # share four HTTP attempts, including transport retries. An authored
@@ -273,17 +290,28 @@ def own_job(request, pk):
 @login_required
 def job_detail(request, pk):
     job = own_job(request, pk)
+    if job.is_planning:
+        return render(request, "site/planning_job.html", {"job": job,
+            "outline": job.planning_state.get("outline"), "saved_script": job.planning_state.get("script", job.planning_request.get("script", "")),
+            "can_resume": job.planning_attempts < 3 and PlanningCall.objects.filter(job_id=job.pk).count() < MAX_PLANNING_CALLS})
     if job.storyboard.get("kind") == "education":
         credits = job.output_manifest.get("sources", [])
         plan = LessonPlan.model_validate(job.storyboard)
         review_hash = digest(plan)
         predicted = estimated_seconds(sum(len(beat.narration.split()) for beat in plan.beats))
         target_low, target_high = TARGET_SECONDS[plan.length]
+        preference = {"auto": "Automatic · fit the explanation", "aim": "Approximate time target", "budget": "Approximate time budget"}.get(plan.duration_mode, plan.length.title())
+        mismatch = not target_low <= predicted <= target_high
+        if plan.schema_version >= 4:
+            mismatch = bool(plan.target_seconds and predicted > plan.target_seconds * (1.15 if plan.duration_mode == "aim" else 1))
         previews = staged_assets(plan, job_directory(job), review_hash) or {}
         return render(request, "site/lesson_job.html", {"job": job, "plan": job.storyboard, "credits": credits,
                                                       "staged_image_ids": tuple(previews),
                                                       "estimated_seconds": predicted,
-                                                      "duration_mismatch": not target_low <= predicted <= target_high,
+                                                      "duration_mismatch": mismatch,
+                                                      "duration_shortfall": plan.schema_version >= 4 and plan.duration_mode == "aim" and predicted < plan.target_seconds * .8,
+                                                      "duration_preference": preference,
+                                                      "outline": job.planning_state.get("outline"),
                                                       "has_image_scenes": any(beat.visual_plan and beat.visual_plan.kind in {"image", "cutout"} for beat in plan.beats),
                                                       "tutor_turns": tuple(reversed(list(job.tutor_turns.order_by("-created_at", "-pk")[:20]))) if job.status == "complete" else (),
                                                       "audience_label": dict(LESSON_AUDIENCES).get(job.storyboard.get("audience", "general")),
@@ -306,7 +334,7 @@ def job_detail(request, pk):
 @login_required
 def asset_preview(request, pk, beat_id):
     job = own_job(request, pk)
-    if job.storyboard.get("kind") != "education":
+    if job.is_planning or job.storyboard.get("kind") != "education":
         raise Http404
     plan = LessonPlan.model_validate(job.storyboard)
     if request.GET.get("v") and request.GET["v"] != digest(plan):
@@ -334,7 +362,7 @@ def check_images(request, pk):
     if job.status != "draft" or job.storyboard.get("kind") != "education":
         return HttpResponse("Only an educational draft can preview images.", status=409)
     plan = LessonPlan.model_validate(job.storyboard)
-    if plan.schema_version != 3:
+    if plan.schema_version < 3:
         return HttpResponse("Only current visual plans can preview images.", status=409)
     try:
         stage_assets(plan, job_directory(job), digest(plan))
@@ -389,7 +417,7 @@ def edit_beat(request, pk, index):
         raise Http404
     beat = plan["beats"][index]
     previous_narration = beat["narration"]
-    if plan["schema_version"] == 3:
+    if plan["schema_version"] >= 3:
         for field in ("narration", "heading"):
             beat[field] = request.POST.get(field, "").strip()
         raw = beat["visual_plan"]
@@ -468,7 +496,7 @@ def revise_lesson(request, pk):
     original = own_job(request, pk)
     if (original.status not in ("failed", "cancelled", "complete") or
             original.storyboard.get("kind") != "education" or
-            original.storyboard.get("schema_version") != 3):
+            original.storyboard.get("schema_version", 1) < 3):
         return HttpResponse("Only a finished or stopped animated lesson can be revised here.", status=409)
     LessonPlan.model_validate(original.storyboard)
     revision = VideoJob.objects.create(user=request.user, title=original.title,
@@ -485,7 +513,7 @@ def approve(request, pk):
     preview = own_job(request, pk)
     if preview.status in ("draft", "failed", "cancelled") and preview.storyboard.get("kind") == "education":
         preview_plan = LessonPlan.model_validate(preview.storyboard)
-        if preview_plan.schema_version == 3:
+        if preview_plan.schema_version >= 3:
             preview_hash = digest(preview_plan)
             if preview.status == "draft" and request.POST.get("review_hash") != preview_hash:
                 messages.error(request, "This storyboard changed since you opened it. Review the current version before approving.")
@@ -574,6 +602,10 @@ def status(request, pk):
 @serialized_job_mutation
 def cancel(request, pk):
     job = own_job(request, pk)
+    if job.status == "planning_queued":
+        VideoJob.objects.filter(pk=job.pk, status="planning_queued").update(
+            status="planning_stopped", stage="Planning cancelled; saved work is kept.", updated_at=timezone.now())
+        return redirect("job", pk=pk)
     if not VideoJob.objects.filter(pk=job.pk, status="queued").update(
         status="cancelled", stage="Removed from the queue.", updated_at=timezone.now()
     ):
@@ -600,6 +632,23 @@ def delete(request, pk):
     job.delete()
     messages.success(request, "Project deleted.")
     return redirect("dashboard")
+
+
+@login_required
+@require_POST
+@serialized_job_mutation
+def resume_planning(request, pk):
+    job = own_job(request, pk)
+    if job.status not in ("planning_failed", "planning_stopped"):
+        return HttpResponse("Only unfinished planning can resume.", status=409)
+    if job.planning_attempts >= 3 or PlanningCall.objects.filter(job_id=job.pk).count() >= MAX_PLANNING_CALLS:
+        messages.error(request, "This draft used its planning allowance. Copy the saved narration into a new video to revise it.")
+    elif PlanningCall.objects.filter(created_at__gte=timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)).count() >= settings.WEB_PLANNING_REQUEST_LIMIT:
+        messages.error(request, "Today's shared writing allowance is used. Your saved progress can resume tomorrow.")
+    else:
+        VideoJob.objects.filter(pk=job.pk, status=job.status).update(
+            status="planning_queued", stage="Waiting to resume saved progress…", error="", updated_at=timezone.now())
+    return redirect("job", pk=pk)
 
 
 @login_required

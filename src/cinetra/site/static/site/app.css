@@ -1805,6 +1805,9 @@ select {
   .form-grid {
     gap: 0 12px;
   }
+  [data-video-form] .form-grid {
+    grid-template-columns: 1fr;
+  }
   .scene-card {
     padding: 18px;
     gap: 12px;

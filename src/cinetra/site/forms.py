@@ -103,6 +103,12 @@ class ProjectForm(forms.Form):
 
 
 class LessonForm(forms.Form):
+    duration_mode = forms.ChoiceField(label="How should we choose the length?", required=False, initial="auto", choices=[
+        ("auto", "Automatic · fit the explanation"), ("aim", "Aim for a time"),
+        ("budget", "Time budget · keep it concise"),
+    ])
+    target_seconds = forms.TypedChoiceField(label="Approximate time", coerce=int, required=False, empty_value=None,
+        initial=150, choices=[(60, "1 minute"), (150, "2½ minutes"), (270, "4½ minutes")])
     mode = forms.ChoiceField(label="What are we making?", choices=LESSON_MODES, required=False, initial="educational")
     title = forms.CharField(max_length=100, label="Video title")
     subject = forms.CharField(min_length=3, max_length=300, label="What should this explain?",
@@ -116,7 +122,7 @@ class LessonForm(forms.Form):
         ("balanced", "Balanced · clear with useful detail"),
         ("detailed", "Detailed · explain the mechanisms"),
     ])
-    length = forms.ChoiceField(label="Target length", choices=[
+    length = forms.ChoiceField(label="Target length", required=False, choices=[
         ("short", "Short · about 1 minute"),
         ("standard", "Standard · about 2–3 minutes"),
         ("deep", "Deep dive · about 4–5 minutes"),
@@ -133,6 +139,20 @@ class LessonForm(forms.Form):
 
     def clean_voice(self):
         return self.cleaned_data["voice"] or "af_heart"
+
+    def clean_length(self):
+        return self.cleaned_data["length"] or "standard"
+
+    def clean(self):
+        data = super().clean()
+        if "duration_mode" in self.data:
+            mode = data.get("duration_mode") or "auto"
+            data["duration_mode"] = mode
+            if mode == "auto":
+                data["target_seconds"] = None
+            elif not data.get("target_seconds"):
+                self.add_error("target_seconds", "Choose an approximate time.")
+        return data
 
     def clean_script(self):
         script = self.cleaned_data["script"].strip()

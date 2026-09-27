@@ -137,7 +137,7 @@ def test_legacy_lesson_approval_hash_remains_valid():
     modern = plan_lesson(title="Moon", subject="Moon orbit", script=SCRIPT,
                          density="accessible", length="short")
     legacy = modern.model_dump(mode="json")
-    for field in ("schema_version", "mode", "audience", "sources"):
+    for field in ("schema_version", "mode", "audience", "sources", "duration_mode", "target_seconds"):
         legacy.pop(field)
     for beat in legacy["beats"]:
         beat.pop("source_ids")
@@ -159,6 +159,8 @@ def test_version_two_approval_hash_excludes_new_recipe_default():
     plan = plan_lesson(title="Moon", subject="Moon orbit", script=SCRIPT,
                        density="accessible", length="short", animated=False)
     original = plan.model_dump(mode="json")
+    original.pop("duration_mode")
+    original.pop("target_seconds")
     for beat in original["beats"]:
         beat.pop("visual_plan")
     original_json = json.dumps(original, ensure_ascii=False, separators=(",", ":"))
@@ -234,7 +236,7 @@ def test_webvtt_preserves_literal_markup_and_timestamps_in_narration():
     assert "&lt;b&gt;literal&lt;/b&gt; &amp;amp; 12:00:00,100" in cue
 
 
-@pytest.mark.parametrize("version", [2, 3])
+@pytest.mark.parametrize("version", [2, 3, 4])
 def test_short_hook_keeps_speech_and_caption_timing_while_v3_pads_visual_tail(tmp_path, monkeypatch, version):
     import math
     import sys
@@ -263,7 +265,7 @@ def test_short_hook_keeps_speech_and_caption_timing_while_v3_pads_visual_tail(tm
     result = education_media.synthesize_voice(item, tmp_path)[0]
     assert result.spoken_duration == .5
     # The final scene keeps the two-second minimum plus a closing pause.
-    assert result.visual_duration == (3.5 if version == 3 else math.ceil(.95 * 30) / 30)
+    assert result.visual_duration == (3.5 if version >= 3 else math.ceil(.95 * 30) / 30)
     assert max(cue.end for cue in result.captions.cues) <= .5
     samples, rate = sf.read(result.path)
     assert len(samples) == len(waveform) and rate == 24000
