@@ -171,8 +171,8 @@ class StudioTests(TestCase):
         with patch("cinetra.site.views.NIMClient") as client_type:
             client_type.return_value.complete.side_effect = [json.dumps({"script": narration}), "{}"]
             response = self.client.post(reverse("lesson_create"), data)
-            client_type.assert_called_once_with(max_calls=3, timeout=30, max_elapsed=55,
-                                                planning=True, max_attempts=1)
+            client_type.assert_called_once_with(max_calls=4, timeout=30, max_elapsed=55,
+                                                planning=True, max_attempts=2)
             self.assertEqual(client_type.return_value.complete.call_count, 2)
         job = VideoJob.objects.get()
         self.assertRedirects(response, reverse("job", args=[job.pk]))

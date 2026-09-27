@@ -211,10 +211,11 @@ def lesson_create(request):
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         try:
-            # Up to three bounded NIM calls before the approval gate. An authored
+            # Three planning stages, with one spare request for a transient provider
+            # failure, before the approval gate. An authored
             # script can still plan deterministically if NIM is unavailable.
-            client = NIMClient(max_calls=3, timeout=30, max_elapsed=55,
-                               planning=True, max_attempts=1)
+            client = NIMClient(max_calls=4, timeout=30, max_elapsed=55,
+                               planning=True, max_attempts=2)
         except Exception as exc:
             client = None
             unavailable_message = _planning_failure(exc)
