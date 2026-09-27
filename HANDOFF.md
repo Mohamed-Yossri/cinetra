@@ -1,6 +1,6 @@
 # Cinetra — development handoff
 
-Updated September 26, 2026. Read AGENTS.md first. Never include credentials, raw HTTP headers, account data or render logs in this file.
+Updated September 27, 2026. Read AGENTS.md first. Never include credentials, raw HTTP headers, account data or render logs in this file.
 
 ## Product and user decisions
 
@@ -17,6 +17,12 @@ The studio root `/teamspace/studios/this_studio` is the repository and also the 
 Repository: https://github.com/Mohamed-Yossri/cinetra
 Website: https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai
 Stable bookmark: https://mohamed-yossri.github.io/cinetra-link/
+
+## September 27 site outage and recovery
+
+The user reported that GitHub Pages loaded but **Open Cinetra** kept loading. The launcher returned HTTP 200, while its Lightning destination timed out. This Studio had been moved to a new machine: `/etc/systemd/system/cinetra.service` was gone, no process listened on port 8080, and the ignored `revideo/node_modules` directory was absent. The Lightning **public cloudspace hostname did not change**, so no launcher URL edit was needed. There were zero queued/rendering jobs. `bash scripts/install-lightning-service.sh` reinstalled and started the web and render worker, and `bash scripts/setup-revideo.sh` restored the pinned renderer packages. The public homepage, sign-in and CSS then returned HTTP 200. A headless browser clicked through the actual GitHub Pages button and reached the Cinetra homepage.
+
+To recover automatically after future machine replacement, Lightning's persistent, ignored `.lightning_studio/on_start.sh` now checks for missing Revideo packages and an inactive `cinetra.service`, then invokes the tracked setup/install scripts. `scripts/enable-lightning-autostart.sh` makes that hook reproducible and idempotent; `scripts/install-lightning-service.sh` calls it. Startup errors go only to an ignored local log, not Git. `bash -n`, two idempotent hook-configuration runs and an active-service no-op passed. A full Studio stop/start has **not** been performed to prove the cold-start path; the live service and browser link were verified now. If the link fails again, inspect `systemctl is-active cinetra.service`, port 8080 and the private `.lightning_studio/logs/cinetra-service.log`; do not copy the log into Git. The GitHub CLI had defaulted to the unrelated `jocraft` account on this fresh machine; it was switched to `Mohamed-Yossri` and verified before publishing.
 
 The GitHub README now has a public-site screenshot, four real SVM video frames,
 Mermaid pipeline/architecture diagrams, setup commands and a repository map.

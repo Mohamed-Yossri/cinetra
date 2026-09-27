@@ -80,7 +80,7 @@ The web process and worker run on the **same Lightning Studio**. Django handles 
 
 ## Run it
 
-On the existing Lightning Studio, the web app and worker are managed by `cinetra.service`. Check them with `systemctl status cinetra.service`. To run the project in a development terminal, first stop that service so you do not create duplicate workers, then:
+On the existing Lightning Studio, the web app and worker are managed by `cinetra.service`. Check them with `systemctl status cinetra.service`. If a fresh Studio machine has lost the service, run `bash scripts/install-lightning-service.sh`; it also configures the persistent on-start recovery hook. To run the project in a development terminal, first stop that service so you do not create duplicate workers, then:
 
 ```bash
 bash scripts/start-app.sh

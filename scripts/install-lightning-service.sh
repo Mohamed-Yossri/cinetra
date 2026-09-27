@@ -7,4 +7,5 @@ sudo install -m 0755 scripts/lightning-service-launcher.py /usr/local/libexec/ci
 sudo install -m 0644 scripts/cinetra.service /etc/systemd/system/cinetra.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now cinetra.service
+bash scripts/enable-lightning-autostart.sh
 sudo systemctl --no-pager --full status cinetra.service
