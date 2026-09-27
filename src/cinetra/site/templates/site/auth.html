@@ -3,14 +3,10 @@
 {% block title %}{% if signup %}Create an account{% else %}Sign in{% endif %} — Cinetra{% endblock %}
 {% block content %}
 <div class="auth-layout">
-  <section class="auth-art" aria-labelledby="auth-art-title">
-    <div><p class="index-label">A STORY CAN START ANYWHERE / 001</p><h1 id="auth-art-title">Start with a question.<br><em>End with a film.</em></h1></div>
-    <figure><img src="{% static 'site/frames/boundary.jpg' %}" alt="A decision boundary scene from a finished Cinetra explainer" width="1280" height="720"><figcaption>FRAME FROM A CINETRA EXPLAINER · SVM</figcaption></figure>
-    <p>Explain something worth understanding.</p>
-  </section>
-  <section class="auth-card"><p class="index-label">{% if signup %}CREATE YOUR ACCOUNT{% else %}BACK TO THE STUDIO{% endif %}</p><h2>{% if signup %}Let's begin.{% else %}Welcome back.{% endif %}</h2><p class="muted">{% if signup %}Make a free account to plan your first video.{% else %}Sign in to pick up your videos.{% endif %}</p>
+  <section class="auth-card"><p class="desk-label">YOUR CINETRA ACCOUNT</p><h1>{% if signup %}Create an account{% else %}Sign in{% endif %}</h1><p class="muted">{% if signup %}Save your storyboards and videos in one place.{% else %}Continue your video projects.{% endif %}</p>
     <form method="post" class="form-stack">{% csrf_token %}{{ form.non_field_errors }}{% for field in form %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% if signup and field.name == "password1" %}<small>At least 10 characters. Avoid common passwords.</small>{% endif %}</div>{% endfor %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}<button class="button full">{% if signup %}Create account{% else %}Sign in{% endif %}<span aria-hidden="true">↗</span></button></form>
     <p class="auth-switch">{% if signup %}Already have an account? <a href="{% url 'signin' %}">Sign in</a>{% else %}New to Cinetra? <a href="{% url 'signup' %}">Create an account</a>{% endif %}</p>
   </section>
+  <aside class="auth-sample"><span class="desk-label">A FRAME FROM THE SAMPLE FILM</span><img src="{% static 'site/frames/boundary.jpg' %}" alt="Decision boundary frame from Cinetra's sample explainer" width="1280" height="720"><p>Script, scene plan, narration and moving diagrams. One film.</p><a href="{% url 'home' %}#see-it">Watch the example ↗</a></aside>
 </div>
 {% endblock %}

@@ -2,17 +2,17 @@
 {% load static %}
 {% block title %}New video — Cinetra{% endblock %}
 {% block content %}
-<div class="page-top"><a class="breadcrumb" href="{% url 'dashboard' %}">← MY STUDIO</a><span class="step-indicator"><b>01 Your idea</b><span>—</span>02 Review<span>—</span>03 Video</span></div>
-<div class="page-heading"><div><h1>Make an idea make sense<span class="green">.</span></h1><p>A playful explainer or a focused lesson. Start with an idea, then make the story yours.</p></div></div>
+<div class="page-top"><a class="breadcrumb" href="{% url 'dashboard' %}">← Projects</a><span class="step-indicator"><b>Set up</b><span>→</span>Review storyboard<span>→</span>Render</span></div>
+<div class="page-heading"><div><h1>New video</h1><p>Set the subject, the audience and the voice. You can review every scene before rendering.</p></div></div>
 <div class="creation-layout">
   <form method="post" class="panel creation-form" data-video-form>
     {% csrf_token %}{{ form.non_field_errors }}
-    <div class="panel-heading"><span class="step-number">01</span><h2>Choose your direction</h2></div>
+    <div class="panel-heading"><span class="step-number">01</span><h2>The subject</h2></div>
     <div class="field">{{ form.mode.label_tag }}{{ form.mode }}{{ form.mode.errors }}<small id="mode-description" aria-live="polite">Educational videos explain a topic step by step. Fun explainers bring curiosity, playful analogies and a lively story.</small></div>
     <div class="field">{{ form.title.label_tag }}{{ form.title }}{{ form.title.errors }}</div>
     <div class="field">{{ form.subject.label_tag }}{{ form.subject }}{{ form.subject.errors }}</div>
     <div class="field">{{ form.script.label_tag }}{{ form.script }}{{ form.script.errors }}<small>Bring your own narration, or leave this blank for a first draft. Your supplied wording stays yours.</small></div>
-    <div class="panel-heading settings-heading"><span class="step-number">02</span><h2>Set the pace and voice</h2></div>
+    <div class="panel-heading settings-heading"><span class="step-number">02</span><h2>Format and voice</h2></div>
     <div class="form-grid">
       <div class="field">{{ form.audience.label_tag }}{{ form.audience }}{{ form.audience.errors }}</div>
       <div class="field">{{ form.density.label_tag }}{{ form.density }}{{ form.density.errors }}</div>
@@ -26,8 +26,8 @@
     <p class="fine-print planning-status" role="status" hidden>Finding reference material and shaping your story. This can take about a minute.</p>
   </form>
   <aside class="creation-side">
-    <div class="style-preview"><img src="{% static 'site/frames/process.jpg' %}" alt="An explanatory process scene from a finished Cinetra video" width="1280" height="720"><div class="preview-kicker">A FRAME FROM A FINISHED VIDEO</div><h3>Let the visuals do some explaining.</h3></div>
-    <div class="side-note"><h3>Two ways to tell it</h3><p><b>Fun explainer:</b> a curiosity-led story with a lively hook and memorable examples.</p><p><b>Educational video:</b> a clear, focused explanation of the topic.</p><p>Both modes keep the same audience, depth, length and voice choices.</p><ul><li>Calm English narration and instrumental music</li><li>Readable diagrams, images and moving objects</li><li>One script and storyboard approval</li></ul><p class="fine-print">AI planning uses limited free-tier credits. There is no paid video API. Local hosting still has a cost.</p></div>
+    <div class="style-preview"><img src="{% static 'site/frames/process.jpg' %}" alt="An explanatory process scene from a finished Cinetra video" width="1280" height="720"><div class="preview-kicker">FROM THE SAMPLE FILM</div><p>A process scene rendered from a reviewed storyboard.</p></div>
+    <div class="side-note"><h3>Before you render</h3><p>You will see the full narration and visual direction for each scene. Edit anything that needs work, then approve the storyboard once.</p><p><b>Fun explainer</b> uses a more playful script. <b>Educational video</b> stays focused and direct. Both use the same format controls.</p><p class="fine-print">English narration. No paid video API. AI planning uses limited free-tier credits; local hosting still has a cost.</p></div>
   </aside>
 </div>
 {% endblock %}
