@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 from cinetra.cli import digest
 from cinetra.contracts import Storyboard
-from cinetra.education import LessonPlan, plan_lesson
+from cinetra.education import LessonPlan, plan_lesson, split_script
 from cinetra.nim import NIMError
 from .models import VideoJob, PlanningReservation, RenderReservation, TutorTurn, TutorReservation
 from .services import make_board, execute_job
@@ -163,6 +163,7 @@ class StudioTests(TestCase):
             "with a wide margin between the nearest examples. Those nearest examples are "
             "the support vectors that determine the boundary."
         )
+        narration = " ".join([narration] * 10)
         data = {
             "title": "SVM", "subject": "how svm works in machine learning", "script": "",
             "mode": "fun", "audience": "beginners", "density": "detailed",
@@ -278,6 +279,21 @@ class StudioTests(TestCase):
         self.assertEqual(" ".join(beat.narration for beat in plan.beats), narration)
         self.assertEqual(PlanningReservation.objects.count(), 1)
 
+    def test_too_short_long_video_draft_is_saved_without_creating_or_approving_job(self):
+        self.client.force_login(self.user)
+        narration = "A support vector machine separates labeled examples with a wide margin."
+        with patch("cinetra.site.views.NIMClient") as client_type:
+            client_type.return_value.complete.return_value = json.dumps({"script": narration})
+            response = self.client.post(reverse("lesson_create"), {
+                "title": "SVM", "subject": "support vector machines", "script": "", "length": "deep",
+            })
+            self.assertEqual(client_type.return_value.complete.call_count, 2)
+        self.assertContains(response, "650–780 words")
+        self.assertEqual(response.context["form"]["script"].value(), narration)
+        self.assertEqual(VideoJob.objects.count(), 0)
+        self.assertEqual(RenderReservation.objects.count(), 0)
+        self.assertEqual(PlanningReservation.objects.count(), 1)
+
     def test_incomplete_visual_design_preserves_generated_script_without_creating_slides(self):
         self.client.force_login(self.user)
         narration = (
@@ -285,6 +301,7 @@ class StudioTests(TestCase):
             "Volunteers describe each collection, record its provenance, and help visitors "
             "understand how the material connects to the history of their town."
         )
+        narration = " ".join([narration] * 4)
         with patch("cinetra.site.views.NIMClient") as client_type:
             client_type.return_value.complete.side_effect = [json.dumps({"script": narration}), "{}"]
             response = self.client.post(reverse("lesson_create"), {
@@ -306,11 +323,12 @@ class StudioTests(TestCase):
             "Volunteers describe each collection, record its provenance, and help visitors "
             "understand how the material connects to the history of their town."
         )
+        narration = " ".join([narration] * 4)
         with patch("cinetra.site.views.NIMClient") as client_type:
             client_type.return_value.complete.side_effect = [
                 json.dumps({"script": narration}),
                 json.dumps({"beats": [{"heading": "Explore the archive", "visual_plan": {
-                    "kind": "image", "asset_query": "archive letters photographs"}}]}),
+                    "kind": "image", "asset_query": "archive letters photographs"}} for _ in split_script(narration)]}),
             ]
             response = self.client.post(reverse("lesson_create"), {
                 "title": "Our archive", "subject": "community archives", "script": "", "length": "short",
@@ -332,11 +350,12 @@ class StudioTests(TestCase):
             "Volunteers describe each collection, record its provenance, and help visitors "
             "understand how the material connects to the history of their town."
         )
+        narration = " ".join([narration] * 4)
         with patch("cinetra.site.views.NIMClient") as client_type:
             client_type.return_value.complete.side_effect = [
                 json.dumps({"script": narration}), "{}",
-                json.dumps({"beats": [{"index": 1, "visual_plan": {
-                    "kind": "image", "asset_query": "archive letters photographs"}}]}),
+                json.dumps({"beats": [{"index": index + 1, "visual_plan": {
+                    "kind": "image", "asset_query": "archive letters photographs"}} for index in range(len(split_script(narration)))]}),
             ]
             response = self.client.post(reverse("lesson_create"), {
                 "title": "Our archive", "subject": "community archives", "script": "", "length": "short",
@@ -544,6 +563,57 @@ class StudioTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "image/png")
         self.assertIn("private", response["Cache-Control"])
+        self.assertIn("no-store", response["Cache-Control"])
+        response.close()
+
+    def test_retry_cannot_replace_a_missing_approved_image(self):
+        job = self.lesson_project(animated=True)
+        beat = job.storyboard["beats"][0]
+        beat.update(visual="image", renderer="revideo", visual_plan={"kind": "image", "asset_query": "blue sky",
+                    "actions": ["Show the image", "Move across the image"]})
+        job.status = "failed"
+        job.attempts = 1
+        job.approved_at = timezone.now()
+        job.approval_hash = digest(LessonPlan.model_validate(job.storyboard))
+        job.save()
+        self.client.force_login(self.user)
+        with patch("cinetra.site.views.stage_assets") as search:
+            response = self.client.post(reverse("approve", args=[job.pk]))
+            search.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(job.status, "failed")
+        self.assertEqual(RenderReservation.objects.count(), 0)
+
+    def test_video_supports_seeking_without_bypassing_ownership(self):
+        job = self.project()
+        job.status = "complete"
+        job.save()
+        root = Path(self.tmp.name) / "web_jobs" / str(job.pk)
+        root.mkdir(parents=True)
+        (root / "output.mp4").write_bytes(b"0123456789")
+        url = reverse("video", args=[job.pk])
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url, HTTP_RANGE="bytes=2-4").status_code, 404)
+        self.client.force_login(self.user)
+        for header, expected in (("bytes=2-4", b"234"), ("bytes=7-", b"789"), ("bytes=-3", b"789")):
+            response = self.client.get(url, HTTP_RANGE=header)
+            self.assertEqual(response.status_code, 206)
+            self.assertEqual(response["Accept-Ranges"], "bytes")
+            self.assertEqual(int(response["Content-Length"]), len(expected))
+            self.assertEqual(b"".join(response.streaming_content), expected)
+            response.close()
+        response = self.client.get(url, HTTP_RANGE="bytes=50-")
+        self.assertEqual(response.status_code, 416)
+        self.assertEqual(response["Content-Range"], "bytes */10")
+        response = self.client.head(url, HTTP_RANGE="bytes=2-4")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Length"], "10")
+        self.assertEqual(response.content, b"")
+        response = self.client.get(url, HTTP_RANGE="bytes=2-4", HTTP_IF_RANGE='"old-version"')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"0123456789")
+        response.close()
 
     def test_draft_can_check_images_without_approving_or_reserving_render(self):
         self.client.force_login(self.user)

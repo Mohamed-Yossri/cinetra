@@ -19,7 +19,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from cinetra.cli import digest
 from cinetra.contracts import Storyboard
-from cinetra.education import LessonPlan, plan_lesson
+from cinetra.education import LessonPlan, plan_lesson, ScriptDraftError, estimated_seconds, TARGET_SECONDS
 from cinetra.visual_plan import VisualPlan
 from cinetra.visual_director import VisualPlanningError, recipe_actions
 from cinetra.nim import NIMClient, NIMError
@@ -30,6 +30,7 @@ from .forms import LessonForm, ProjectForm, SigninForm, SignupForm, LESSON_AUDIE
 from .lifecycle import job_mutation_lock, serialized_job_mutation
 from .models import AuthAttempt, VideoJob, RenderReservation, PlanningReservation, TutorTurn, TutorReservation
 from .services import job_directory, make_board
+from .media_response import video_response
 
 
 logger = logging.getLogger(__name__)
@@ -137,7 +138,7 @@ def demo(request):
     path = settings.BASE_DIR / "examples/cinetra-explainer-demo.mp4"
     if not path.exists():
         raise Http404
-    return FileResponse(path.open("rb"), content_type="video/mp4")
+    return video_response(request, path, private=False)
 
 
 def demo_captions(request):
@@ -212,8 +213,8 @@ def lesson_create(request):
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         try:
-            # Three planning stages, with one spare request for a transient provider
-            # failure, before the approval gate. An authored
+            # Script, optional length repair, visuals and optional visual repair
+            # share four HTTP attempts, including transport retries. An authored
             # script can still plan deterministically if NIM is unavailable.
             client = NIMClient(max_calls=4, timeout=30, max_elapsed=55,
                                planning=True, max_attempts=2)
@@ -249,12 +250,12 @@ def lesson_create(request):
                                length=data["length"], client=client,
                                mode=data["mode"], audience=data["audience"], voice=data["voice"],
                                sources=tuple(sources), animated=True)
-        except VisualPlanningError as exc:
+        except (VisualPlanningError, ScriptDraftError) as exc:
             saved = request.POST.copy()
             saved["script"] = exc.script
             form = LessonForm(saved)
             form.is_valid()
-            form.add_error(None, "Your narration is saved below, but its visual design is incomplete. Try planning again to design the scenes; no slide-only substitute was created.")
+            form.add_error(None, str(exc) if isinstance(exc, ScriptDraftError) else "Your narration is saved below, but its visual design is incomplete. Try planning again to design the scenes; no slide-only substitute was created.")
         except Exception as exc:
             form.add_error(None, _planning_failure(exc))
         else:
@@ -276,9 +277,13 @@ def job_detail(request, pk):
         credits = job.output_manifest.get("sources", [])
         plan = LessonPlan.model_validate(job.storyboard)
         review_hash = digest(plan)
+        predicted = estimated_seconds(sum(len(beat.narration.split()) for beat in plan.beats))
+        target_low, target_high = TARGET_SECONDS[plan.length]
         previews = staged_assets(plan, job_directory(job), review_hash) or {}
         return render(request, "site/lesson_job.html", {"job": job, "plan": job.storyboard, "credits": credits,
                                                       "staged_image_ids": tuple(previews),
+                                                      "estimated_seconds": predicted,
+                                                      "duration_mismatch": not target_low <= predicted <= target_high,
                                                       "has_image_scenes": any(beat.visual_plan and beat.visual_plan.kind in {"image", "cutout"} for beat in plan.beats),
                                                       "tutor_turns": tuple(reversed(list(job.tutor_turns.order_by("-created_at", "-pk")[:20]))) if job.status == "complete" else (),
                                                       "audience_label": dict(LESSON_AUDIENCES).get(job.storyboard.get("audience", "general")),
@@ -304,6 +309,8 @@ def asset_preview(request, pk, beat_id):
     if job.storyboard.get("kind") != "education":
         raise Http404
     plan = LessonPlan.model_validate(job.storyboard)
+    if request.GET.get("v") and request.GET["v"] != digest(plan):
+        raise Http404
     images = staged_assets(plan, job_directory(job), digest(plan)) or {}
     if beat_id not in images:
         raise Http404
@@ -314,7 +321,9 @@ def asset_preview(request, pk, beat_id):
     if mime is None:
         raise Http404
     response = FileResponse(path.open("rb"), content_type=mime)
-    response["Cache-Control"] = "private, max-age=3600"
+    # A scene keeps its URL when its reviewed query changes. Never let the
+    # browser reuse an earlier draft's photograph for a different approval.
+    response["Cache-Control"] = "private, no-store"
     return response
 
 
@@ -482,7 +491,13 @@ def approve(request, pk):
                 messages.error(request, "This storyboard changed since you opened it. Review the current version before approving.")
                 return redirect("job", pk=pk)
             try:
-                stage_assets(preview_plan, job_directory(preview), preview_hash)
+                if preview.status == "draft":
+                    stage_assets(preview_plan, job_directory(preview), preview_hash)
+                elif staged_assets(preview_plan, job_directory(preview), preview_hash) is None and any(
+                    beat.visual_plan.kind in {"image", "cutout"} for beat in preview_plan.beats
+                ):
+                    messages.error(request, "The approved image files are missing or damaged. Create an editable revision to select and review images again; retry cannot replace approved images.")
+                    return redirect("job", pk=pk)
             except AssetStagingError as exc:
                 action = ("Edit that scene's image query or choose another visual before approving."
                           if preview.status == "draft" else
@@ -623,14 +638,7 @@ def video(request, pk):
     path = job_directory(job) / "output.mp4"
     if job.status != "complete" or not path.exists():
         raise Http404
-    response = FileResponse(
-        path.open("rb"),
-        content_type="video/mp4",
-        as_attachment=request.GET.get("download") == "1",
-        filename=f"cinetra-{job.id}.mp4",
-    )
-    response["Cache-Control"] = "private, no-store"
-    return response
+    return video_response(request, path, filename=f"cinetra-{job.id}.mp4")
 
 
 @login_required

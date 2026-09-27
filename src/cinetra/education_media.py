@@ -5,6 +5,7 @@ import html
 import json
 import math
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -200,6 +201,8 @@ def synthesize_voice(plan: LessonPlan, directory: Path) -> list[NarrationAudio]:
             # Short hooks are valid narration. The trusted animation engines
             # need a two-second timeline; pad silence without changing speech.
             visual_duration = max(2.0, visual_duration)
+            if index == len(plan.beats) - 1:
+                visual_duration += 1.5
         result.append(NarrationAudio(wav, spoken, visual_duration, track, peak, rms))
     return result
 
@@ -250,13 +253,60 @@ def _caption_block(index, start, end, text, *, webvtt=False):
     return f"{index}\n{begin} --> {finish}\n{text}\n"
 
 
+def assemble_narration(voices, beat_reports, destination):
+    """Use original PCM speech, not concatenated AAC priming/padding packets."""
+    rate = sf.info(voices[0].path).samplerate
+    cursor = 0
+    with sf.SoundFile(destination, "w", samplerate=rate, channels=1, subtype="PCM_16") as track:
+        for voice, beat in zip(voices, beat_reports, strict=True):
+            samples, actual_rate = sf.read(voice.path, dtype="float32")
+            end = round((beat["start"] + beat["duration"]) * rate)
+            frames = end - cursor
+            if actual_rate != rate or samples.ndim != 1 or len(samples) > frames:
+                raise RuntimeError("The narration timeline would truncate approved speech")
+            track.write(samples)
+            track.write(np.zeros(frames - len(samples), dtype=np.float32))
+            cursor = end
+
+
+def compose_final(joined, narration, music, output, style, duration, *, extra_tail=0):
+    """Finish a complete PCM voice track, with an explicit post-speech ending."""
+    video = f"tpad=stop_mode=clone:stop_duration={extra_tail}," if extra_tail else ""
+    video += f"fade=t=out:st={max(0, duration - .65):.6f}:d=0.65"
+    # loudnorm upsamples dynamic normalization to 192kHz. Resample BEFORE amix:
+    # FFmpeg 6's mixed-rate graph otherwise loses ~2.9s when flushing its tail.
+    filters = (
+        f"[0:v]{video}[v];"
+        f"[1:a]loudnorm=I={style.audio_lufs}:TP=-1.5:LRA=11,aresample=48000,"
+        f"apad,atrim=duration={duration:.6f},asetpts=N/SR/TB[voice];"
+        f"[2:a]volume=0.22,aresample=48000,apad,atrim=duration={duration:.6f},asetpts=N/SR/TB[bed];"
+        "[voice][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:latency=1[a]"
+    )
+    _run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", str(joined), "-i", str(narration),
+          "-i", str(music), "-filter_complex", filters, "-map", "[v]", "-map", "[a]",
+          "-t", f"{duration:.6f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+          "-movflags", "+faststart", str(output)])
+    info = probe(output)
+    audio = next((s for s in info["streams"] if s.get("codec_type") == "audio"), {})
+    audio_duration = float(audio.get("duration", 0))
+    if not math.isfinite(audio_duration) or abs(audio_duration - duration) > .1:
+        raise RuntimeError("Final audio does not cover the full narration timeline")
+    return info
+
+
 def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_client=None,
                   staged_assets=None) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
+    started = time.monotonic()
+    if on_progress:
+        on_progress(0, len(plan.beats), "Recording the approved narration…")
     voices = synthesize_voice(plan, directory)
+    voice_seconds = time.monotonic() - started
     clips, sources, subtitles, cursor, fallback_count, missing_assets = [], [], [], 0.0, 0, 0
     beat_reports, vtt_subtitles = [], []
     for index, (beat, narration) in enumerate(zip(plan.beats, voices)):
+        scene_started = time.monotonic()
         voice, duration = narration.path, narration.visual_duration
         if on_progress:
             on_progress(index, len(plan.beats), f"Rendering visual {index + 1} of {len(plan.beats)}…")
@@ -358,6 +408,7 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
             "source_ids": list(beat.source_ids),
             "visual_recipe": beat.visual_plan.kind if beat.visual_plan else "legacy",
             "motion_check": motion,
+            "render_seconds": round(time.monotonic() - scene_started, 3),
         })
         cursor += actual_duration
     if on_progress:
@@ -368,10 +419,10 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
     _run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(concat), "-c", "copy", str(joined)])
     music = directory / "music.wav"
     generate_music(cursor, plan.music_mood, music)
+    narration_track = directory / "narration.wav"
+    assemble_narration(voices, beat_reports, narration_track)
     output = directory / "output.mp4"
-    _run(["ffmpeg", "-y", "-v", "error", "-i", str(joined), "-i", str(music),
-          "-filter_complex", f"[0:a]loudnorm=I={plan.style.audio_lufs}:TP=-1.5:LRA=11[voice];[1:a]volume=0.22,aresample=48000[bed];[voice][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
-          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(output)])
+    compose_final(joined, narration_track, music, output, plan.style, cursor)
     srt = "\n".join(subtitles)
     (directory / "captions.srt").write_text(srt, encoding="utf-8")
     (directory / "captions.vtt").write_text("WEBVTT\n\n" + "\n".join(vtt_subtitles), encoding="utf-8")
@@ -403,6 +454,7 @@ def render_lesson(plan: LessonPlan, directory: Path, on_progress=None, diagram_c
         "output": output_info, "beats": beat_reports, "mode": plan.mode,
         "references": [source.model_dump(mode="json") for source in plan.sources],
         "approved_plan_sha256": digest(plan), "sha256": output_hash,
+        "timings": {"voice_seconds": round(voice_seconds, 3), "total_seconds": round(time.monotonic() - started, 3)},
         "visual_quality": {
             "policy": "required_visuals_no_card_substitution" if plan.schema_version == 3 else "legacy_fallbacks_allowed",
             "animated_scenes": sum(bool(report["motion_check"]) for report in beat_reports),

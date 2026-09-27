@@ -117,25 +117,26 @@ def test_former_planner_image_and_process_hints_become_real_motion_scenes():
 
 
 def test_idea_only_planning_repairs_missing_scenes_without_rewriting_narration():
+    narration = " ".join([UNKNOWN] * 4)
     class Planner:
         prompts = []
 
         def complete(self, prompt, **kwargs):
             self.prompts.append(prompt)
             if len(self.prompts) == 1:
-                return json.dumps({"script": UNKNOWN})
+                return json.dumps({"script": narration})
             if len(self.prompts) == 2:
                 return json.dumps({"beats": [{}]})
             assert "Repair only these missing" in prompt
             assert "1." in prompt
-            return json.dumps({"beats": [{"index": 1, "visual_plan": {
-                "kind": "image", "asset_query": "archive letters photographs"}}]})
+            return json.dumps({"beats": [{"index": i + 1, "visual_plan": {
+                "kind": "image", "asset_query": "archive letters photographs"}} for i in range(len(split_script(narration)))]})
 
     planner = Planner()
     result = plan_lesson(title="Our archive", subject="community archives", script="",
                          density="balanced", length="short", animated=True, client=planner)
     assert len(planner.prompts) == 3
-    assert " ".join(beat.narration for beat in result.beats) == UNKNOWN
+    assert " ".join(beat.narration for beat in result.beats) == narration
     assert result.beats[0].visual_plan.kind == "image"
     assert result.beats[0].renderer == "revideo"
 
@@ -184,7 +185,7 @@ def test_local_fallback_requires_the_narrated_orbital_or_wave_mechanism(narratio
 
 @pytest.mark.parametrize("kind,repetitions", [("generated", 5), ("kinetic", 2), ("illustration", 3)])
 def test_aggregate_visual_budget_failure_preserves_generated_narration(kind, repetitions):
-    narration = " ".join([UNKNOWN] * repetitions)
+    narration = " ".join([UNKNOWN] * max(10, repetitions))
 
     class Planner:
         calls = 0
