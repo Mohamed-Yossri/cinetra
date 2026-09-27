@@ -78,7 +78,7 @@ The web process, planning worker and render worker run on the **same Lightning S
 | Script and storyboard | Authored wording is preserved; idea-only drafts and visual planning use capped NVIDIA NIM requests. A bounded Wikipedia lookup attaches excerpts for **human review**, not automatic fact checking. |
 | Visuals | Trusted Manim math recipes, trusted Revideo motion, licensed Commons images and up to two locally generated still illustrations per plan. Custom Manim is isolated and has a hard repair/call limit. |
 | Sound and finish | Kokoro ONNX narration on CPU, procedural background music, FFmpeg H.264/AAC export and SRT/VTT captions. |
-| Delivery | One approval, durable job progress, retries, private MP4/ZIP downloads, complete image credits, reference notes and a render manifest. Completed lessons also have a script-grounded follow-up tutor. |
+| Delivery | One approval, durable job progress, retries, private MP4/ZIP downloads, complete image credits, reference notes and a render manifest. Completed lessons have a conversational tutor with saved history, in-place replies and measured scene replay links. |
 | Cost boundary | No paid video provider or paid video fallback. NIM requests use limited API credits; Lightning compute and storage may still cost money. |
 
 ## Run it

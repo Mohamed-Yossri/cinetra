@@ -1,0 +1,27 @@
+{% load static %}
+<section class="panel tutor-panel" id="tutor" data-tutor aria-labelledby="tutor-title">
+  <header class="tutor-heading"><span class="tutor-avatar" aria-hidden="true">c</span><div><h2 id="tutor-title">Your video tutor</h2><p>A little clearer, one question at a time.</p></div><span class="tutor-context">About this video</span></header>
+  <div class="tutor-thread" data-tutor-thread tabindex="0" aria-label="Scroll conversation">
+    <div class="tutor-empty" data-tutor-empty {% if tutor_turns %}hidden{% endif %}><span class="eyebrow">LET’S UNPACK IT</span><h3>What sparked a question?</h3><p>Ask about <b>{{ job.title }}</b>, try another example, or explore a part that didn’t click.</p></div>
+    <div class="tutor-log" data-tutor-log role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation with your video tutor">
+      {% for turn in tutor_turns %}
+      <article class="tutor-message from-viewer"><span class="tutor-speaker">You</span><div class="tutor-bubble">{{ turn.question }}</div></article>
+      <article class="tutor-message from-tutor"><span class="tutor-speaker">Cinetra tutor</span><div class="tutor-bubble" data-tutor-answer>{{ turn.answer }}</div></article>
+      {% endfor %}
+    </div>
+    <div class="tutor-pending" data-tutor-pending hidden role="status"><span class="tutor-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Tutor is replying…</span></div>
+  </div>
+  <button class="tutor-latest" type="button" data-tutor-latest hidden>New reply ↓</button>
+  <div class="tutor-composer">
+    <div class="tutor-suggestions" aria-label="Question starters"><button type="button" data-tutor-question="Explain the main idea more simply.">Explain simply</button><button type="button" data-tutor-question="Give me another everyday example of the main idea.">Another example</button><button type="button" data-tutor-question="Which scene should I rewatch to understand the key mechanism?">What to rewatch</button></div>
+    <div class="tutor-error" data-tutor-error hidden role="alert"><p data-tutor-error-text></p><button class="text-button" type="button" data-tutor-retry>Retry message</button><a class="text-link" data-tutor-signin hidden href="{% url 'signin' %}?next={{ request.path|urlencode }}%23tutor">Sign in again</a></div>
+    <form class="tutor-form" action="{% url 'ask_tutor' job.pk %}" method="post">{% csrf_token %}
+      <label class="tutor-label" for="tutor-question">Your question</label>
+      <div class="tutor-input-row"><textarea id="tutor-question" name="question" rows="2" minlength="3" maxlength="500" required placeholder="Ask a follow-up…" aria-describedby="tutor-help"></textarea><button class="button small" type="submit" data-tutor-send aria-label="Send question">Send <span aria-hidden="true">↑</span></button></div>
+      <div class="tutor-input-meta"><span id="tutor-help"><span class="tutor-keyboard-hint">Enter to send · Shift + Enter for a new line.</span></span><span data-tutor-count>0 / 500</span></div>
+    </form>
+    <p class="tutor-footnote">Uses this video and your conversation. Double-check factual claims. Replies don’t edit the video.</p>
+  </div>
+  {{ tutor_scenes|json_script:"tutor-scenes" }}
+</section>
+<script src="{% static 'site/tutor.js' %}" defer></script>

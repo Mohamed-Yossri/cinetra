@@ -25,3 +25,20 @@ def serialized_job_mutation(view):
         with job_mutation_lock():
             return view(*args, **kwargs)
     return wrapped
+
+
+@contextmanager
+def tutor_request_lock(job_id):
+    """One answer per conversation at a time, without blocking other projects."""
+    directory = settings.DATA_DIR / "tutor_locks"
+    directory.mkdir(exist_ok=True)
+    with (directory / f"{job_id}.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)

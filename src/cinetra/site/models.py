@@ -122,10 +122,12 @@ class TutorTurn(models.Model):
     job = models.ForeignKey(VideoJob, on_delete=models.CASCADE, related_name="tutor_turns")
     question = models.CharField(max_length=500)
     answer = models.TextField(max_length=3000)
+    request_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["created_at", "pk"]
+        constraints = [models.UniqueConstraint(fields=["job", "request_id"], name="unique_tutor_request")]
 
 
 class TutorReservation(models.Model):

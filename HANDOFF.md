@@ -1,6 +1,6 @@
 # Cinetra — development handoff
 
-Updated September 27, 2026. Read AGENTS.md first. Never include credentials, raw HTTP headers, account data or render logs in this file.
+Updated September 28, 2026. Read AGENTS.md first. Never include credentials, raw HTTP headers, account data or render logs in this file.
 
 ## Product and user decisions
 
@@ -17,6 +17,18 @@ The studio root `/teamspace/studios/this_studio` is the repository and also the 
 Repository: https://github.com/Mohamed-Yossri/cinetra
 Website: https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai
 Stable bookmark: https://mohamed-yossri.github.io/cinetra-link/
+
+## September 28 conversational tutor
+
+The user found the tutor awkward: submitting a question reloaded the video page and appended plain text above the form. Completed lessons now use an in-place chat with separate message bubbles, animated waiting dots and reply entrance, a growing input, keyboard send/newline support, and question starters. The video element and playback position survive questions. Replies support safe paragraph/list/bold/inline-code formatting via DOM text nodes; model HTML is never executed. A scrollable transcript keeps the composer available, preserves a reader's position in older messages, and starts long new replies at their beginning. Motion respects reduced-motion preferences; the chat uses an ARIA log and inline error/status announcements.
+
+`site/tutor_chat.html` and `static/site/tutor.js` own this interaction. The tutor endpoint returns private JSON when explicitly requested and keeps its legacy HTML form fallback. A failed message remains editable with an inline retry. Migration `0006_tutor_message_identity` adds a nullable per-job unique request UUID to `TutorTurn`: a retry after a lost successful response returns the saved answer without another provider reservation. A separate nonblocking file lock permits one answer at a time per conversation, without holding the shared job-mutation lock during inference. Ownership, completed-video checks, POST, CSRF and the shared 30-request daily tutor ledger remain. Previous conversation rows need no rewrite.
+
+Answers now receive the whole approved narration and the four latest complete conversation turns, rather than cutting previous replies off at 700 characters. The prompt asks for a direct, concise answer matched to audience/depth, useful follow-ups, and analogies with stated limits. Model correctness is still fallible. Each answer retains one provider call, a 550-token output allowance and existing timeouts. References to an actual `Scene N` become replay buttons using only measured starts from that job's manifest; missing or invented scene numbers remain plain text. These are replay links, not newly generated tutor animations.
+
+Lightning validation: **74 Django website tests** and **three tutor unit tests**, system/migration checks and JavaScript syntax passed. The headless browser exercised 1440px desktop and 390px layouts, waiting animation, in-place replies, preserved video position, saved history, retry after provider failure and a dropped successful response, duplicate-submit prevention, safe model-text rendering, actual scene seeking, scroll preservation and reduced motion. All browser failure scenarios use an isolated fake provider. Two bounded live NIM answers on an isolated fixture returned in approximately 4.8 and 1.6 seconds and retained follow-up context; they are a smoke check, not a factual-quality certification. Test accounts, scripts and screenshots remain ignored on Lightning or under `.review-evidence`.
+
+Accessibility references: [W3C chat-log guidance](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA23.html) and [MDN reduced motion](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-motion). The existing cream-and-green design is retained. No model downloads, generated-video changes or new paid services were added.
 
 ## September 27 scope-first writing and resumable planning
 

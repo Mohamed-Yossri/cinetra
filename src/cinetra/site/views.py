@@ -3,6 +3,7 @@ import json
 import logging
 import tempfile
 import zipfile
+import uuid
 from copy import deepcopy
 from datetime import timedelta
 from django.conf import settings
@@ -24,11 +25,11 @@ from cinetra.narrative import NarrativeBrief, MAX_PLANNING_CALLS
 from cinetra.visual_plan import VisualPlan
 from cinetra.visual_director import VisualPlanningError, recipe_actions
 from cinetra.nim import NIMClient, NIMError
-from cinetra.tutor import answer_question
+from cinetra.tutor import answer_question, scene_markers
 from cinetra.asset_staging import AssetStagingError, stage_assets, staged_assets
 from cinetra.research import lookup_sources
 from .forms import LessonForm, ProjectForm, SigninForm, SignupForm, LESSON_AUDIENCES, LESSON_VOICES
-from .lifecycle import job_mutation_lock, serialized_job_mutation
+from .lifecycle import job_mutation_lock, serialized_job_mutation, tutor_request_lock
 from .models import AuthAttempt, VideoJob, RenderReservation, PlanningReservation, PlanningCall, TutorTurn, TutorReservation
 from .services import job_directory, make_board
 from .media_response import video_response
@@ -314,6 +315,7 @@ def job_detail(request, pk):
                                                       "outline": job.planning_state.get("outline"),
                                                       "has_image_scenes": any(beat.visual_plan and beat.visual_plan.kind in {"image", "cutout"} for beat in plan.beats),
                                                       "tutor_turns": tuple(reversed(list(job.tutor_turns.order_by("-created_at", "-pk")[:20]))) if job.status == "complete" else (),
+                                                      "tutor_scenes": scene_markers(plan, job.output_manifest) if job.status == "complete" else [],
                                                       "audience_label": dict(LESSON_AUDIENCES).get(job.storyboard.get("audience", "general")),
                                                       "voice_label": dict(LESSON_VOICES).get(job.storyboard.get("voice", "af_heart"), "English narrator"),
                                                       "visual_choices": VISUAL_CHOICES,
@@ -655,30 +657,56 @@ def resume_planning(request, pk):
 @require_POST
 def ask_tutor(request, pk):
     job = own_job(request, pk)
+    wants_json = "application/json" in request.headers.get("Accept", "")
+
+    def respond(payload, status=200):
+        if wants_json:
+            response = JsonResponse(payload, status=status)
+            response["Cache-Control"] = "private, no-store"
+            return response
+        if "error" in payload:
+            messages.error(request, payload["error"])
+        return redirect(reverse("job", kwargs={"pk": pk}) + "#tutor")
+
     if job.status != "complete" or job.storyboard.get("kind") != "education":
+        if wants_json:
+            return respond({"error": "The tutor is available when this video finishes."}, 409)
         return HttpResponse("The tutor is available after an educational video is complete.", status=409)
     question = request.POST.get("question", "").strip()
     if not 3 <= len(question) <= 500:
-        messages.error(request, "Ask a question between 3 and 500 characters.")
-        return redirect(reverse("job", kwargs={"pk": pk}) + "#tutor")
-    with job_mutation_lock():
-        today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        if TutorReservation.objects.filter(created_at__gte=today).count() >= settings.WEB_TUTOR_DAILY_LIMIT:
-            messages.error(request, "The studio's free tutor allowance is used today. Please return tomorrow.")
-            return redirect(reverse("job", kwargs={"pk": pk}) + "#tutor")
-        TutorReservation.objects.create()
-    history = list(job.tutor_turns.order_by("-created_at", "-pk")[:3])
-    history.reverse()
+        return respond({"error": "Ask a question between 3 and 500 characters."}, 400)
     try:
-        answer = answer_question(LessonPlan.model_validate(job.storyboard), question, history)
-    except Exception as exc:
-        logger.warning("Tutor request failed: category=%s exception=%s",
-                       getattr(exc, "category", "unavailable") if isinstance(exc, NIMError) else "unavailable",
-                       type(exc).__name__)
-        messages.error(request, "The tutor could not answer right now. Please try later.")
-    else:
-        TutorTurn.objects.create(job=job, question=question, answer=answer)
-    return redirect(reverse("job", kwargs={"pk": pk}) + "#tutor")
+        request_id = uuid.UUID(request.POST["request_id"]) if request.POST.get("request_id") else None
+    except ValueError:
+        return respond({"error": "This message could not be identified. Reload and try again."}, 400)
+    with tutor_request_lock(job.pk) as acquired:
+        if not acquired:
+            return respond({"error": "The tutor is still answering in this conversation. Wait a moment, then retry."}, 409)
+        if request_id:
+            saved = job.tutor_turns.filter(request_id=request_id).first()
+            if saved:
+                if saved.question != question:
+                    return respond({"error": "This message changed. Send it as a new question."}, 409)
+                return respond({"id": saved.pk, "question": saved.question, "answer": saved.answer})
+        with job_mutation_lock():
+            today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            if TutorReservation.objects.filter(created_at__gte=today).count() >= settings.WEB_TUTOR_DAILY_LIMIT:
+                return respond({"error": "The studio's shared tutor allowance is used today. Your question is kept here; try tomorrow."}, 429)
+            TutorReservation.objects.create()
+        history = list(job.tutor_turns.order_by("-created_at", "-pk")[:4])
+        history.reverse()
+        try:
+            answer = answer_question(LessonPlan.model_validate(job.storyboard), question, history)
+            with job_mutation_lock():
+                if not VideoJob.objects.filter(pk=job.pk).exists():
+                    return respond({"error": "This project has been deleted."}, 404)
+                turn = TutorTurn.objects.create(job=job, question=question, answer=answer, request_id=request_id)
+        except Exception as exc:
+            logger.warning("Tutor request failed: category=%s exception=%s",
+                           getattr(exc, "category", "unavailable") if isinstance(exc, NIMError) else "unavailable",
+                           type(exc).__name__)
+            return respond({"error": "The tutor could not finish this reply. Your question is kept here; try again."}, 503)
+        return respond({"id": turn.pk, "question": question, "answer": answer})
 
 
 @login_required
