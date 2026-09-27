@@ -1,20 +1,58 @@
 <div align="center">
 
-# Cinetra
+<img src="docs/images/cinetra-mark.svg" alt="Cinetra logo" width="104" height="104">
 
-### Turn a topic or script into a narrated educational video.
+<h1>Cinetra</h1>
 
-**Plan the scenes. Approve the storyboard. Render with code, images, voice and motion.**
+<h3>Ideas into motion.</h3>
 
-[Open the website](https://mohamed-yossri.github.io/cinetra-link/) · [Watch the 90-second demo](examples/cinetra-explainer-demo.mp4) · [Read the architecture](docs/education-architecture.md)
+<p>Turn a topic or script into a <strong>fun explainer or educational video</strong><br>
+with narrated scenes, mathematical animation, motion graphics and images.</p>
+
+<p>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.11 or newer"></a>
+  <a href="https://www.djangoproject.com/"><img src="https://img.shields.io/badge/Django-5.2-285D49?logo=django&amp;logoColor=white" alt="Django 5.2"></a>
+  <a href="https://www.manim.community/"><img src="https://img.shields.io/badge/Animation-Manim-4B7F6C" alt="Animation with Manim"></a>
+  <a href="https://github.com/redotvideo/revideo"><img src="https://img.shields.io/badge/Motion-Revideo-6759A6" alt="Motion graphics with Revideo"></a>
+  <a href="https://github.com/thewh1teagle/kokoro-onnx"><img src="https://img.shields.io/badge/Voice-Kokoro-B26B3D" alt="Narration with Kokoro"></a>
+  <a href="https://build.nvidia.com/"><img src="https://img.shields.io/badge/AI-NVIDIA_NIM-567C16?logo=nvidia&amp;logoColor=white" alt="AI planning with NVIDIA NIM"></a>
+</p>
+
+<p><strong><a href="https://mohamed-yossri.github.io/cinetra-link/">Open Cinetra ↗</a></strong>
+  &nbsp; · &nbsp; <a href="examples/cinetra-explainer-demo.mp4">Watch the 90-second demo</a>
+  &nbsp; · &nbsp; <a href="docs/README.md">Documentation</a></p>
+
+<p><sub>Plan the story. Review the scenes. Approve once.</sub></p>
 
 </div>
 
-![Cinetra website with its public SVM video demo](docs/images/website.png)
+---
 
-Cinetra is a **video compiler**. It writes or accepts a narration script, turns it into an approved scene plan, then renders each beat with the simplest suitable local tool. It does not ask a video model to generate every frame. The current product makes 16:9 English **fun explainers** and **educational videos** from one website, with sign-up, sign-in, private projects and downloadable results.
+<p align="center">
+  <a href="#what-you-can-make">Features</a> ·
+  <a href="#see-it-in-action">Demo</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#run-it">Setup</a> ·
+  <a href="#current-scope">Current scope</a> ·
+  <a href="#repository-map">Repository map</a>
+</p>
 
-## See what it renders
+[![Cinetra website with its public SVM video demo](docs/images/website.png)](https://mohamed-yossri.github.io/cinetra-link/)
+
+Cinetra is a **video compiler**: it turns an idea or your own narration into a storyboard, then renders the approved scenes with code, images, voice and motion. The website brings writing, review, rendering and downloads into one private project workspace.
+
+## What you can make
+
+| Feature | What it does |
+| --- | --- |
+| **Two storytelling modes** | Fun explainers use a lively, curiosity-led script; educational videos explain a topic step by step. Both share audience, depth, duration and voice controls. |
+| **A visual route for each scene** | Manim handles mathematical animation; Revideo handles object motion and diagrams. Licensed photographs and local AI illustrations provide imagery where appropriate. |
+| **Scope before duration** | Automatic length follows the topic. Optional time targets or budgets guide the outline without requiring filler; longer drafts are written in connected sections. |
+| **One storyboard approval** | Review the narration, source notes, labels and visual routes before rendering. Retries keep the exact approved plan. |
+| **A complete video package** | Download the MP4, SRT/VTT captions, image credits, reference notes and render manifest. Speech sets scene timing, with a closing pause and fade. |
+| **A follow-up tutor** | Ask about a completed video in a saved conversation, with in-place replies and links to replay relevant scenes. |
+
+## See it in action
 
 The [SVM demo](examples/cinetra-explainer-demo.mp4) combines a locally generated still, four animated mathematical scenes and Revideo object motion. It includes [captions](examples/cinetra-explainer-demo.vtt), [image credits](examples/cinetra-explainer-demo-credits.txt) and [reference notes](examples/cinetra-explainer-demo-references.txt).
 
@@ -26,7 +64,14 @@ The [SVM demo](examples/cinetra-explainer-demo.mp4) combines a locally generated
 
 These are frames from the actual 90.39-second, 1280×720, 30 fps export. The examples are illustrative; their diagrams and generated image are not experimental data.
 
-## Pipeline
+## How it works
+
+**1. Describe → 2. Review → 3. Approve → 4. Watch and download.**
+
+Writing runs in the background: outline, short draft or connected sections, editorial review, then visual batches. Completed steps survive interruptions. See [the writing workflow](docs/narrative-planning.md) for limits and research.
+
+<details>
+<summary><strong>Explore the rendering pipeline</strong></summary>
 
 ```mermaid
 flowchart LR
@@ -51,11 +96,12 @@ flowchart LR
     N --> O["MP4 + captions + credits + manifest"]
 ```
 
-New videos use automatic duration by default. Optional time targets guide scope without requiring filler. Writing runs in the background: outline, short draft or connected sections, editorial review, then visual batches. Completed steps survive interruptions. See [the writing workflow](docs/narrative-planning.md) for limits and research. Current exports remain bounded to roughly five minutes.
-
 The storyboard is a versioned `LessonPlan`. It contains the **exact narration and visual recipe** for every beat, the style contract and any source notes. Licensed images can be checked and previewed before approval; approval checks all required images and the render reuses those exact downloaded files. Its approval hash is checked again before rendering; retries keep the same approved plan. Kokoro's measured speech length sets scene timing. A required visual that fails in a new plan stops the export instead of silently becoming a slide.
 
-## Architecture
+</details>
+
+<details>
+<summary><strong>Explore the application architecture</strong></summary>
 
 ```mermaid
 flowchart TB
@@ -73,24 +119,24 @@ flowchart TB
 
 The web process, planning worker and render worker run on the **same Lightning Studio**. Django handles authentication, sessions, CSRF and owner checks. SQLite keeps the queue and quota ledger across restarts. Generated Manim code runs inside bubblewrap without network access; Revideo executes a trusted template. The public [GitHub Pages link](https://mohamed-yossri.github.io/cinetra-link/) is a stable bookmark, while the Python app and all private video data stay on Lightning.
 
-| Area | Current implementation |
-| --- | --- |
-| Script and storyboard | Authored wording is preserved; idea-only drafts and visual planning use capped NVIDIA NIM requests. A bounded Wikipedia lookup attaches excerpts for **human review**, not automatic fact checking. |
-| Visuals | Trusted Manim math recipes, trusted Revideo motion, licensed Commons images and up to two locally generated still illustrations per plan. Custom Manim is isolated and has a hard repair/call limit. |
-| Sound and finish | Kokoro ONNX narration on CPU, procedural background music, FFmpeg H.264/AAC export and SRT/VTT captions. |
-| Delivery | One approval, durable job progress, retries, private MP4/ZIP downloads, complete image credits, reference notes and a render manifest. Completed lessons have a conversational tutor with saved history, in-place replies and measured scene replay links. |
-| Cost boundary | No paid video provider or paid video fallback. NIM requests use limited API credits; Lightning compute and storage may still cost money. |
+Read the [architecture and contracts](docs/education-architecture.md) for renderer behavior, timing, isolation and recovery.
+
+</details>
 
 ## Run it
 
-On the existing Lightning Studio, the web app and worker are managed by `cinetra.service`. Check them with `systemctl status cinetra.service`. If a fresh Studio machine has lost the service, run `bash scripts/install-lightning-service.sh`; it also configures the persistent on-start recovery hook. To run the project in a development terminal, first stop that service so you do not create duplicate workers, then:
+### Existing Lightning Studio
+
+The web app, planning worker and render worker are managed by `cinetra.service`. Check them with `systemctl status cinetra.service`. If a fresh Studio machine has lost the service, run `bash scripts/install-lightning-service.sh`; it also configures the persistent on-start recovery hook. To run the project in a development terminal, first stop that service so you do not create duplicate workers, then:
 
 ```bash
 bash scripts/start-app.sh
 # open http://localhost:8080
 ```
 
-For a **fresh Linux host** with Python 3.11, `uv`, FFmpeg and the required system packages, install the pinned local runtimes first:
+### Fresh Linux host
+
+Use an x86_64 Linux host with Python 3.11, `uv` and permission to install system packages. Run these commands from the repository root; the setup scripts install FFmpeg, render dependencies and the local runtimes:
 
 ```bash
 bash scripts/setup-revideo.sh
@@ -102,7 +148,9 @@ bash scripts/setup-illustrations.sh
 bash scripts/start-app.sh
 ```
 
-The optional illustration model is large, about 31 GB. Keep models, rendering and heavy tests on Lightning; a local laptop can be used for code editing. The app reads `NVIDIA_KEY` or `NVIDIA_NIM_API_KEY` from the environment for idea-only AI drafting. An authored script can use the local planning path without spending NIM credits.
+The optional illustration model is large, about 31 GB. Keep models, rendering and heavy tests on Lightning; a local laptop can be used for code editing. The app reads `NVIDIA_KEY` or `NVIDIA_NIM_API_KEY` from the environment for AI drafting and visual planning. A supplied script with supported deterministic visuals can use the local planning path without NIM calls.
+
+### Reproduce the demo
 
 To reproduce the mixed-renderer demo without NIM calls, inspect the printed storyboard before running the explicit approval command:
 
@@ -111,18 +159,40 @@ To reproduce the mixed-renderer demo without NIM calls, inspect the printed stor
 .venv/bin/python scripts/render-visual-benchmark.py --output data/visual-benchmark --approve
 ```
 
+## Current scope
+
+| Area | Supported today / boundary |
+| --- | --- |
+| Format and language | 16:9 English video. Arabic voice, pronunciation, captions and right-to-left layouts are not validated yet. |
+| Length | Roughly five-minute capacity: up to 800 narration words and 36 scenes; AI drafts use a 780-word ceiling. Duration targets are approximate. 10–20-minute exports are future work. |
+| Visuals | Code-driven animation, licensed images and up to two local AI still illustrations per plan. Still images are animated by Revideo. Generative video and generated transparent cutouts are not installed capabilities. |
+| Audio | Local Kokoro narration and procedural instrumental music. Learned music is future work. |
+| Cost and availability | No paid video provider or paid fallback. NVIDIA NIM uses limited API credits; Lightning compute and storage may cost money. The website depends on the Studio being available. |
+| Shared capacity | No per-account video quota or project-count cap. Shared daily planning, render and tutor limits protect the Studio's credits and compute. Rendering is queued on one machine. |
+| Review | AI scripts, tutor answers and references need human judgment. Motion checks do not establish factual accuracy; captions can use explicitly marked timing estimates. |
+
+The demo above has six audio-timed scenes and zero visual fallbacks. That is evidence for this export, not a guarantee for every topic. See the [quality review](docs/quality-review.md) for measurements and the [reuse assessment](docs/reuse-research.md) for component choices.
+
 ## Repository map
 
 | Path | Purpose |
 | --- | --- |
 | [`src/cinetra/site/`](src/cinetra/site/) | Django website, auth, project lifecycle, queue worker and private downloads. |
+| [`src/cinetra/narrative.py`](src/cinetra/narrative.py) | Resumable outlines, connected script sections and editorial review. |
 | [`src/cinetra/education.py`](src/cinetra/education.py), [`visual_plan.py`](src/cinetra/visual_plan.py) | Versioned storyboard and executable per-beat visual contracts. |
 | [`src/cinetra/visual_runtime.py`](src/cinetra/visual_runtime.py), [`concept_motion.py`](src/cinetra/concept_motion.py), [`lesson_revideo.py`](src/cinetra/lesson_revideo.py) | Scene routing, motion validation and deterministic renderers. |
 | [`src/cinetra/education_media.py`](src/cinetra/education_media.py) | Audio-timed composition, captions, music, credits and manifest. |
+| [`src/cinetra/tutor.py`](src/cinetra/tutor.py) | Video-grounded conversation and measured scene markers. |
 | [`revideo/`](revideo/) | Trusted TypeScript animation template. |
 | [`scripts/`](scripts/) | Setup, benchmark and Studio service commands. |
-| [`docs/education-architecture.md`](docs/education-architecture.md), [`HANDOFF.md`](HANDOFF.md) | Detailed architecture and current continuation notes. |
+| [`tests/`](tests/), [`src/cinetra/site/tests.py`](src/cinetra/site/tests.py) | Pipeline and website validation; focused website suites also live in `site/test_*.py`. |
+| [`docs/`](docs/README.md), [`examples/`](examples/) | Technical guides, quality evidence and the public demo package. |
+| [`AGENTS.md`](AGENTS.md), [`HANDOFF.md`](HANDOFF.md) | Repository rules and dated maintenance history. |
 
-Run validation with `.venv/bin/python -m pytest -q`, `.venv/bin/python manage.py test cinetra.site` and `.venv/bin/python manage.py check`. The verified mixed-renderer demo has six audio-timed scenes and zero visual fallbacks. Captions can use validated Kokoro phrase timing or an explicitly marked estimate; visual motion checks do not prove scientific accuracy or editorial quality.
+For development, read [AGENTS.md](AGENTS.md) and the latest [handoff](HANDOFF.md), then run the checks relevant to your change on Lightning:
 
-There is no per-account video quota or project-count cap. The shared studio still has daily render, AI planning and tutor limits to protect its free-tier credits and compute. Projects can be removed from the dashboard or their detail page after rendering stops. English is the supported narration language. Arabic voice, captions and right-to-left layouts, generated transparent cutouts and learned music are future work. The [quality review](docs/quality-review.md) and [reuse assessment](docs/reuse-research.md) explain the current limits and component choices.
+```bash
+.venv/bin/python -m pytest -q
+.venv/bin/python manage.py test cinetra.site
+.venv/bin/python manage.py check
+```

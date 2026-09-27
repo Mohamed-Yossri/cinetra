@@ -18,6 +18,14 @@ Repository: https://github.com/Mohamed-Yossri/cinetra
 Website: https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai
 Stable bookmark: https://mohamed-yossri.github.io/cinetra-link/
 
+## September 28 GitHub presentation
+
+The README now opens with a forest-green Cinetra SVG mark matching the existing website, a centered introduction, six factual stack badges, and website/demo/documentation links. Section navigation, a feature table, collapsible technical diagrams, separate setup paths, explicit current limits and an updated repository map make the entry page easier to scan. `docs/README.md` indexes the existing guides and distinguishes current documentation from the dated handoff. Architecture wording now explicitly includes v4 in the existing closing-pause and required-visual rules; runtime behavior is unchanged.
+
+GitHub's Markdown API accepted the README. A preview of that rendered HTML using GitHub-style Markdown CSS passed light/dark desktop and 390px mobile checks on the existing Lightning browser, with all images/badges loading and no horizontal overflow. Relative links, section targets, the SVG and both preserved Mermaid blocks were checked. The in-app browser had no available connection. No application tests or model calls were needed for these documentation changes. Preview scripts, screenshots and downloaded preview CSS stay in ignored `.review-evidence/` and `/tmp/cinetra-readme-qa`, not project dependencies.
+
+The authenticated GitHub account is `salmasafi`, with repository push permission but no maintain/admin access. The current repository description and stable website URL were already accurate. A request to add relevant sidebar topics returned HTTP 404; topics remain unchanged. No repository visibility, license or other settings were changed.
+
 ## September 28 conversational tutor
 
 The user found the tutor awkward: submitting a question reloaded the video page and appended plain text above the form. Completed lessons now use an in-place chat with separate message bubbles, animated waiting dots and reply entrance, a growing input, keyboard send/newline support, and question starters. The video element and playback position survive questions. Replies support safe paragraph/list/bold/inline-code formatting via DOM text nodes; model HTML is never executed. A scrollable transcript keeps the composer available, preserves a reader's position in older messages, and starts long new replies at their beginning. Motion respects reduced-motion preferences; the chat uses an ARIA log and inline error/status announcements.

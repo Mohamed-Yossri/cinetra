@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-labelledby="title desc">
+  <title id="title">Cinetra</title>
+  <desc id="desc">A cream C on a rounded forest-green square, matching the Cinetra website.</desc>
+  <rect x="4" y="4" width="112" height="112" rx="28" fill="#285d49"/>
+  <path d="M81 39a30 30 0 1 0 0 42" fill="none" stroke="#ecf2df" stroke-width="12" stroke-linecap="round"/>
+</svg>
