@@ -298,6 +298,32 @@ class StudioTests(TestCase):
         self.assertEqual(PlanningReservation.objects.count(), 1)
         self.assertEqual(RenderReservation.objects.count(), 0)
 
+    def test_idea_only_submission_creates_reviewable_motion_plan_from_complete_response(self):
+        self.client.force_login(self.user)
+        narration = (
+            "A community archive preserves letters and photographs from local families. "
+            "Volunteers describe each collection, record its provenance, and help visitors "
+            "understand how the material connects to the history of their town."
+        )
+        with patch("cinetra.site.views.NIMClient") as client_type:
+            client_type.return_value.complete.side_effect = [
+                json.dumps({"script": narration}),
+                json.dumps({"beats": [{"heading": "Explore the archive", "visual_plan": {
+                    "kind": "image", "asset_query": "archive letters photographs"}}]}),
+            ]
+            response = self.client.post(reverse("lesson_create"), {
+                "title": "Our archive", "subject": "community archives", "script": "", "length": "short",
+            })
+        self.assertEqual(response.status_code, 302)
+        job = VideoJob.objects.get()
+        plan = LessonPlan.model_validate(job.storyboard)
+        self.assertEqual(plan.schema_version, 3)
+        self.assertEqual(" ".join(beat.narration for beat in plan.beats), narration)
+        self.assertEqual(plan.beats[0].visual_plan.kind, "image")
+        self.assertEqual(plan.beats[0].renderer, "revideo")
+        self.assertEqual(job.status, "draft")
+        self.assertEqual(RenderReservation.objects.count(), 0)
+
     def test_unknown_authored_visual_without_provider_is_retained_for_review(self):
         self.client.force_login(self.user)
         narration = (

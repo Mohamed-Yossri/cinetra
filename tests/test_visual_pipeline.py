@@ -86,6 +86,36 @@ def test_partial_visual_plan_does_not_turn_remaining_beats_into_cards():
     assert exc.value.script == narration
 
 
+def test_planner_example_requires_a_visual_recipe_per_chunk():
+    class Planner:
+        def complete(self, prompt):
+            assert '"visual_plan"' in prompt
+            assert "exactly one item for each numbered chunk" in prompt
+            return json.dumps({"beats": [{"visual_plan": {"kind": "image", "asset_query": "archive letters"}}
+                                         for _ in split_script(UNKNOWN)]})
+
+    result = plan_lesson(title="Our archive", subject="community archives", script=UNKNOWN,
+                         density="balanced", length="short", animated=True, client=Planner())
+    assert all(beat.visual_plan.kind == "image" and beat.renderer == "revideo" for beat in result.beats)
+    assert all(len(beat.visual_plan.actions) == 2 for beat in result.beats)
+
+
+def test_former_planner_image_and_process_hints_become_real_motion_scenes():
+    narration = " ".join([UNKNOWN] * 2)
+    chunks = split_script(narration)
+
+    class Planner:
+        def complete(self, prompt):
+            hints = [{"visual": "image", "search_term": "archive letters photographs"},
+                     {"layout": "sequence", "labels": ["Describe", "Catalog", "Explore"]}]
+            return json.dumps({"beats": [hints[index % 2] for index in range(len(chunks))]})
+
+    result = plan_lesson(title="Our archive", subject="community archives", script=narration,
+                         density="balanced", length="short", animated=True, client=Planner())
+    assert {beat.visual_plan.kind for beat in result.beats} == {"image", "process"}
+    assert all(beat.renderer == "revideo" for beat in result.beats)
+
+
 @pytest.mark.parametrize("subject,narration", [
     ("Planet Earth", "Forests shelter animals and store carbon in growing trees."),
     ("The solar system and planetary orbits", "The atmosphere scatters sunlight and changes the color of the sky."),

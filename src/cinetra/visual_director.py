@@ -103,8 +103,30 @@ def known_visual(narration, subject, heading):
 def direct_visual(narration, subject, heading, hint):
     known = known_visual(narration, subject, heading)
     raw = hint.get("visual_plan") if isinstance(hint, dict) else None
+    # Older planner responses followed the former example JSON, which omitted
+    # visual_plan altogether. Recover only executable, explanatory routes from
+    # those fields; a generic diagram/typography suggestion is not a scene.
+    if raw is None and isinstance(hint, dict):
+        labels = hint.get("labels", ())
+        layout = hint.get("layout")
+        if layout in {"sequence", "comparison"} and isinstance(labels, (list, tuple)) and 2 <= len(labels) <= 6:
+            kind = "process" if layout == "sequence" else "comparison"
+            raw = {"kind": kind, "labels": labels}
+        elif hint.get("visual") in {"image", "cutout"}:
+            query = hint.get("search_term", "")
+            if isinstance(query, str) and 1 <= len(query.split()) <= 8 and len(query) <= 100:
+                # The old cutout hint did not guarantee a transparent asset.
+                raw = {"kind": "image", "asset_query": query}
     if isinstance(raw, dict):
         try:
+            raw = dict(raw)
+            kind = raw.get("kind")
+            if kind != "generated" and recipe_actions(kind):
+                # Fixed templates implement these motions regardless of prose
+                # supplied by the planner. Accept omitted/malformed actions.
+                raw["actions"] = recipe_actions(kind, raw.get("focus", "overview"))
+            if kind in {"image", "cutout"} and not raw.get("asset_query") and isinstance(hint, dict):
+                raw["asset_query"] = hint.get("search_term", "")
             plan = VisualPlan.model_validate(raw)
             if plan.kind in {"network", "process", "comparison"} and len(plan.labels) < 2:
                 raise ValueError("Missing explanatory labels")

@@ -328,9 +328,13 @@ def plan_lesson(*, title: str, subject: str, script: str, density: str, length: 
                 "Plan visuals for this exact educational narration. Do not rewrite it. Return only JSON: "
                 '{"theme_name":"...","background":"#RRGGBB","foreground":"#RRGGBB",'
                 '"accent":"#RRGGBB","music_mood":"curious|warm|cinematic|calm",'
-                '"beats":[{"heading":"short phrase","visual":"diagram|image|cutout|typography",'
-                '"visual_prompt":"what to show","search_term":"concrete image query","source_ids":[], '
-                '"layout":"summary|sequence|comparison|cycle","labels":[]}]}. '
+                '"beats":[{"heading":"short phrase","source_ids":[], '
+                '"visual_plan":{"kind":"image","focus":"overview","labels":[],'
+                '"actions":["Introduce the selected licensed image","Move across the image and reveal the approved callouts"],'
+                '"asset_query":"concrete subject"}}]}. '
+                "The beats array MUST have exactly one item for each numbered chunk, in the same order. "
+                "Every item MUST contain visual_plan; a visual type, search term or prose description alone is incomplete. "
+                "The example shows image only to demonstrate the JSON shape; choose the actual scene kind for each chunk. "
                 "Choose colors that fit the subject and maintain text contrast. Use diagrams for mechanisms "
                 "and data, photographs for real places/objects, and cutouts for tangible objects. " +
                 ("Prefer trusted motion layouts for conceptual explanations: sequence for explicit steps, "
