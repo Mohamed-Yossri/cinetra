@@ -11,37 +11,22 @@ class VisualPlanningError(ValueError):
 
 
 VISUAL_BRIEF = """
-Every beat MUST also include a visual_plan object:
-{"kind":"scatter|feature_space|bars|orbit|wave|network|process|comparison|image|illustration|cutout|kinetic|generated",
- "focus":"overview|separate|margin|classify|transform|compare|flow|reveal",
- "labels":["short approved labels"], "actions":["first visible action","next visible change"],
- "asset_query":"", "image_prompt":"", "values":[], "illustrative":true}.
-Direct actual on-screen objects changing over the narration, not paragraphs,
-bullet lists, numbered cards or box-and-arrow substitutes for a physical mechanism.
-Choose scatter for classification points, decision boundaries, margins or prediction;
-feature_space for an illustrative radial 2D-to-3D feature transformation;
-for scatter and feature_space, the first two labels name the two classes, not axes or transformations;
-orbit for a body moving around a center; wave for a propagating wave;
-bars only with explicit values in the narration (same number of labels and values).
-These mathematical templates are labeled illustrative examples, not measured data.
-Use network for connected nodes with moving signals (NOT to depict every ML model as a neural network).
-Use process for an actual pipeline carrying objects through stages; comparison for 2-6 contrasting concepts.
-Network/process/comparison require at least two meaningful labels from the narration.
-Use image for a real-world person/place/object: a concrete 2-5 word Commons search query,
-no full sentences, abstract mechanisms or request for a chart. Cutout requires a real
-transparent object image; prefer image when transparency is unlikely.
-Use illustration for an original conceptual picture or tangible analogy that needs no
-factual photographic evidence: image_prompt must describe one coherent visible subject,
-composition and objects, without text, logos, charts or equations. A local image model
-creates this picture and Revideo animates its camera and labels; it is not generated video.
-Use at most two locally generated illustrations in one video.
-Use generated for a mechanism not covered by these recipes; the visual_prompt must
-describe objects, changes, spatial relationships and 2-4 timed actions. At most four generated scenes.
-Kinetic typography is for a brief opening/closing emphasis only, at most one beat in five.
-Every video must include at least one explanatory visual beyond typography.
-Vary scenes according to explanatory purpose, never add irrelevant stock photos for variety.
-Keep headings under 8 words, labels under 40 characters and actions concise.
-Do not repeat narration in text or put script sentences into image searches.
+Each beat needs an executable visual_plan. Give only fields needed by its recipe;
+trusted templates supply actions, so omit actions except for generated custom scenes.
+Choose scatter for classification points/boundaries, feature_space for an illustrative
+radial 2D-to-3D lift, orbit for actual orbital motion, wave for propagation, and bars
+only when the narration gives explicit numbers (matching labels and values). These
+math examples are illustrative, not measurements. Use network for connected nodes
+with moving signals, process for actual ordered stages, comparison for genuinely
+contrasted concepts; these three need 2-6 short labels supported by narration.
+Use image for a real person/place/object with a concrete 2-5 word Commons asset_query;
+never search abstract ideas or full sentences. Use illustration for a conceptual
+picture or tangible analogy: give image_prompt with visible objects and composition,
+no text, logos, charts or equations. At most two illustrations per video.
+Use generated only for a mechanism these recipes cannot show; supply 2-4 timed
+actions and a concrete visual_prompt, at most four per video. Kinetic text is only
+for brief emphasis, at most one scene in five; never replace the visuals with cards.
+Vary scenes for explanatory purpose, not arbitrary decoration. Keep headings short.
 """
 
 

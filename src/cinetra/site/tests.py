@@ -171,7 +171,8 @@ class StudioTests(TestCase):
         with patch("cinetra.site.views.NIMClient") as client_type:
             client_type.return_value.complete.side_effect = [json.dumps({"script": narration}), "{}"]
             response = self.client.post(reverse("lesson_create"), data)
-            client_type.assert_called_once_with(max_calls=3, timeout=30, max_elapsed=45, planning=True)
+            client_type.assert_called_once_with(max_calls=3, timeout=30, max_elapsed=55,
+                                                planning=True, max_attempts=1)
             self.assertEqual(client_type.return_value.complete.call_count, 2)
         job = VideoJob.objects.get()
         self.assertRedirects(response, reverse("job", args=[job.pk]))
@@ -323,6 +324,28 @@ class StudioTests(TestCase):
         self.assertEqual(plan.beats[0].renderer, "revideo")
         self.assertEqual(job.status, "draft")
         self.assertEqual(RenderReservation.objects.count(), 0)
+
+    def test_idea_only_submission_repairs_missing_visual_response(self):
+        self.client.force_login(self.user)
+        narration = (
+            "A community archive preserves letters and photographs from local families. "
+            "Volunteers describe each collection, record its provenance, and help visitors "
+            "understand how the material connects to the history of their town."
+        )
+        with patch("cinetra.site.views.NIMClient") as client_type:
+            client_type.return_value.complete.side_effect = [
+                json.dumps({"script": narration}), "{}",
+                json.dumps({"beats": [{"index": 1, "visual_plan": {
+                    "kind": "image", "asset_query": "archive letters photographs"}}]}),
+            ]
+            response = self.client.post(reverse("lesson_create"), {
+                "title": "Our archive", "subject": "community archives", "script": "", "length": "short",
+            })
+            self.assertEqual(client_type.return_value.complete.call_count, 3)
+        self.assertEqual(response.status_code, 302)
+        plan = LessonPlan.model_validate(VideoJob.objects.get().storyboard)
+        self.assertEqual(" ".join(beat.narration for beat in plan.beats), narration)
+        self.assertEqual(plan.beats[0].visual_plan.kind, "image")
 
     def test_unknown_authored_visual_without_provider_is_retained_for_review(self):
         self.client.force_login(self.user)

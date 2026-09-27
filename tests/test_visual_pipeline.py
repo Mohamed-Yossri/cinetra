@@ -116,6 +116,50 @@ def test_former_planner_image_and_process_hints_become_real_motion_scenes():
     assert all(beat.renderer == "revideo" for beat in result.beats)
 
 
+def test_idea_only_planning_repairs_missing_scenes_without_rewriting_narration():
+    class Planner:
+        prompts = []
+
+        def complete(self, prompt, **kwargs):
+            self.prompts.append(prompt)
+            if len(self.prompts) == 1:
+                return json.dumps({"script": UNKNOWN})
+            if len(self.prompts) == 2:
+                return json.dumps({"beats": [{}]})
+            assert "Repair only these missing" in prompt
+            assert "1." in prompt
+            return json.dumps({"beats": [{"index": 1, "visual_plan": {
+                "kind": "image", "asset_query": "archive letters photographs"}}]})
+
+    planner = Planner()
+    result = plan_lesson(title="Our archive", subject="community archives", script="",
+                         density="balanced", length="short", animated=True, client=planner)
+    assert len(planner.prompts) == 3
+    assert " ".join(beat.narration for beat in result.beats) == UNKNOWN
+    assert result.beats[0].visual_plan.kind == "image"
+    assert result.beats[0].renderer == "revideo"
+
+
+def test_visual_repair_replaces_a_scene_over_the_illustration_budget():
+    narration = " ".join([UNKNOWN] * 3)
+
+    class Planner:
+        calls = 0
+
+        def complete(self, prompt, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return json.dumps({"beats": [{"visual_plan": {
+                    "kind": "illustration", "image_prompt": "An illustrated archive with letters and photographs"}}
+                    for _ in split_script(narration)]})
+            return json.dumps({"beats": [{"index": 3, "visual_plan": {
+                "kind": "image", "asset_query": "archive letters photographs"}}]})
+
+    result = plan_lesson(title="Our archive", subject="community archives", script=narration,
+                         density="balanced", length="standard", animated=True, client=Planner())
+    assert [beat.visual_plan.kind for beat in result.beats] == ["illustration", "illustration", "image"]
+
+
 @pytest.mark.parametrize("subject,narration", [
     ("Planet Earth", "Forests shelter animals and store carbon in growing trees."),
     ("The solar system and planetary orbits", "The atmosphere scatters sunlight and changes the color of the sky."),
