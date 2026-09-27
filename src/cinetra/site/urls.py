@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth
 from django.urls import path
 from . import views
+from .drafts import save_draft
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -22,6 +23,7 @@ urlpatterns = [
     path("studio/", views.dashboard, name="dashboard"),
     path("studio/new/", views.create, name="create"),
     path("studio/new/lesson/", views.lesson_create, name="lesson_create"),
+    path("studio/new/lesson/draft/", save_draft, name="save_creation_draft"),
     path("studio/<uuid:pk>/", views.job_detail, name="job"),
     path("studio/<uuid:pk>/asset/<str:beat_id>/", views.asset_preview, name="asset_preview"),
     path("studio/<uuid:pk>/check-images/", views.check_images, name="check_images"),
@@ -35,6 +37,7 @@ urlpatterns = [
     path("studio/<uuid:pk>/delete/", views.delete, name="delete"),
     path("studio/<uuid:pk>/tutor/", views.ask_tutor, name="ask_tutor"),
     path("studio/<uuid:pk>/video/", views.video, name="video"),
+    path("studio/<uuid:pk>/thumbnail/", views.thumbnail, name="thumbnail"),
     path("studio/<uuid:pk>/storyboard/", views.storyboard, name="storyboard"),
     path("studio/<uuid:pk>/captions/", views.captions, name="captions"),
     path("studio/<uuid:pk>/captions.vtt", views.captions_vtt, name="captions_vtt"),

@@ -897,7 +897,7 @@ class StudioTests(TestCase):
         (run / "manifest.json").write_text(json.dumps({"output": {"format": {"duration": "12.34"}}}))
         reloaded = VideoJob.objects.get(pk=job.pk)
         self.assertEqual(reloaded.total_duration, 12.34)
-        self.assertContains(self.client.get(reverse("dashboard")), "12s")
+        self.assertContains(self.client.get(reverse("dashboard")), "0:12")
 
     def test_download_bundle_is_private_complete_and_contains_only_known_files(self):
         self.client.force_login(self.user)

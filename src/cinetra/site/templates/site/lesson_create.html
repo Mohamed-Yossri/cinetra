@@ -1,11 +1,14 @@
 {% extends "site/base.html" %}
+{% load static %}
 {% block title %}New video — Cinetra{% endblock %}
 {% block content %}
 <div class="page-top"><a class="breadcrumb" href="{% url 'dashboard' %}">← MY STUDIO</a><span class="step-indicator"><b>01 Your idea</b><span>—</span>02 Review<span>—</span>03 Video</span></div>
 <div class="page-heading"><div><h1>Make an idea make sense<span class="green">.</span></h1><p>A playful explainer or a focused lesson. Start with an idea, then make the story yours.</p></div></div>
 <div class="creation-layout">
-  <form method="post" class="panel creation-form" data-video-form>
+  <form method="post" class="panel creation-form" data-video-form data-draft-url="{% url 'save_creation_draft' %}">
     {% csrf_token %}{{ form.non_field_errors }}
+    <input type="hidden" name="draft_revision" value="{{ draft_revision|default:0 }}">
+    <div class="draft-save-bar"><span role="status" data-draft-status>{% if draft_restored and not form.is_bound %}Your saved idea is restored.{% else %}Your idea saves automatically to your account.{% endif %}</span><button type="button" class="text-button" data-draft-retry hidden>Retry saving</button><button type="button" class="text-button" data-draft-clear>Start fresh</button></div>
     <div class="panel-heading"><span class="step-number">01</span><h2>Choose your direction</h2></div>
     <div class="field">{{ form.mode.label_tag }}{{ form.mode }}{{ form.mode.errors }}<small id="mode-description" aria-live="polite">Educational videos explain a topic step by step. Fun explainers bring curiosity, playful analogies and a lively story.</small></div>
     <div class="field">{{ form.title.label_tag }}{{ form.title }}{{ form.title.errors }}</div>
@@ -31,4 +34,5 @@
     <div class="side-note"><h3>Two ways to tell it</h3><p><b>Fun explainer:</b> a curiosity-led story with a lively hook and memorable examples.</p><p><b>Educational video:</b> a clear, focused explanation of the topic.</p><p>Both modes keep the same audience, depth, length and voice choices.</p><ul><li>Calm English narration and instrumental music</li><li>Readable diagrams, images and moving objects</li><li>One script and storyboard approval</li></ul><p class="fine-print">AI planning uses limited free-tier credits. There is no paid video API. Local hosting still has a cost.</p></div>
   </aside>
 </div>
+<script src="{% static 'site/draft.js' %}" defer></script>
 {% endblock %}

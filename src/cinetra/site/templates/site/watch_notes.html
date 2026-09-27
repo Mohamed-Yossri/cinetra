@@ -1,0 +1,19 @@
+{% load static %}
+<section class="panel watch-notes" data-watch-notes aria-labelledby="watch-notes-title">
+  <div class="watch-notes-heading"><div><span class="eyebrow">FOLLOW THE EXPLANATION</span><h2 id="watch-notes-title">Chapters &amp; transcript</h2><p>Choose a scene to replay it, or find a phrase in the narration.</p></div><div class="transcript-search"><label for="transcript-search">Search this video</label><input id="transcript-search" type="search" maxlength="100" placeholder="Find a word or idea…" data-transcript-search></div></div>
+  <div class="watch-tools"><span role="status" data-transcript-status>{{ chapters|length }} scenes</span><label><input type="checkbox" data-transcript-follow> Follow the current scene</label></div>
+  <div class="watch-grid">
+    <nav class="chapter-list" aria-label="Video chapters">{% for chapter in chapters %}
+      {% if chapter.start != None %}<button type="button" class="chapter-link" data-chapter="{{ chapter.number }}" data-seek="{{ chapter.start }}" aria-label="Play {{ chapter.title }} at {{ chapter.time }}"><span class="chapter-time">{{ chapter.time }}</span><span>{{ chapter.title }}</span></button>{% endif %}
+    {% endfor %}</nav>
+    <div class="transcript-list" tabindex="0" aria-label="Video transcript">{% for chapter in chapters %}
+      <article class="transcript-scene" data-transcript-scene="{{ chapter.number }}">
+        <div class="transcript-heading"><h3>{{ chapter.title }}</h3>{% if chapter.start != None %}<button type="button" class="text-button" data-seek="{{ chapter.start }}" aria-label="Play scene {{ chapter.number }} at {{ chapter.time }}">{{ chapter.time }} ↗</button>{% else %}<span class="fine-print">Timing unavailable</span>{% endif %}</div>
+        <p data-transcript-text>{{ chapter.text }}</p>
+      </article>
+    {% endfor %}<p class="transcript-empty" data-transcript-empty hidden>No matching scenes. Try another word.</p></div>
+  </div>
+  <noscript><p>Enable JavaScript to search the transcript and jump between scenes.</p></noscript>
+</section>
+{{ chapters|json_script:"watch-chapters" }}
+<script src="{% static 'site/watch.js' %}" defer></script>

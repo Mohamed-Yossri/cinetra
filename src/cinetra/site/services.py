@@ -11,6 +11,7 @@ from cinetra.asset_staging import staged_assets
 from cinetra.nim import NIMClient
 from cinetra.visual_runtime import VisualRenderError
 from .models import VideoJob
+from .library import make_thumbnail
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +107,7 @@ def execute_job(job):
         # Atomic publish: downloads never see a partially encoded file.
         output.replace(root / "output.mp4")
         manifest = json.loads((run / "manifest.json").read_text())
+        make_thumbnail(root, manifest)
         fallback_count = manifest.get("manim_fallback_count", 0)
         for p in run.glob("render-*/*/report.json"):
             report = json.loads(p.read_text())

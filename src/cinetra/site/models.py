@@ -97,6 +97,23 @@ class VideoJob(models.Model):
     def is_planning(self):
         return self.status.startswith("planning")
 
+    @property
+    def display_duration(self):
+        from .library import timestamp
+        return timestamp(self.total_duration)
+
+    @cached_property
+    def has_thumbnail(self):
+        from .library import thumbnail_ready
+        return thumbnail_ready(self)
+
+
+class CreationDraft(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    data = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
 
 class AuthAttempt(models.Model):
     key = models.CharField(max_length=64, db_index=True)

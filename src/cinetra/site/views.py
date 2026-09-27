@@ -5,6 +5,7 @@ import tempfile
 import zipfile
 import uuid
 from copy import deepcopy
+from urllib.parse import urlencode
 from datetime import timedelta
 from django.conf import settings
 from django.contrib import messages
@@ -33,6 +34,8 @@ from .lifecycle import job_mutation_lock, serialized_job_mutation, tutor_request
 from .models import AuthAttempt, VideoJob, RenderReservation, PlanningReservation, PlanningCall, TutorTurn, TutorReservation
 from .services import job_directory, make_board
 from .media_response import video_response
+from .drafts import draft_context, consume_draft
+from .library import chapter_rows, thumbnail_path, thumbnail_ready
 
 
 logger = logging.getLogger(__name__)
@@ -171,6 +174,14 @@ def dashboard(request):
     if status not in VideoJob.Status.values:
         status = "all"
     filtered = jobs.filter(status=status) if status in VideoJob.Status.values else jobs
+    query = request.GET.get("q", "").strip()[:100]
+    order = request.GET.get("sort", "newest")
+    sorts = {"newest": ("-created_at", "-pk"), "oldest": ("created_at", "pk"), "title": ("title", "pk")}
+    if order not in sorts:
+        order = "newest"
+    if query:
+        filtered = filtered.filter(title__icontains=query)
+    filtered = filtered.order_by(*sorts[order])
     page = Paginator(filtered, 24).get_page(request.GET.get("page"))
     return render(
         request,
@@ -182,6 +193,9 @@ def dashboard(request):
             "completed": jobs.filter(status="complete").count(),
             "active": jobs.filter(status__in=["queued", "rendering", "planning_queued", "planning"]).count(),
             "filter": status,
+            "query": query, "sort": order, "filtered_count": page.paginator.count,
+            "page_query": urlencode({"status": status, "q": query, "sort": order}),
+            "filter_query": urlencode({"q": query, "sort": order}),
         },
     )
 
@@ -211,7 +225,13 @@ def create(request):
 
 @login_required
 def lesson_create(request):
-    form = LessonForm(request.POST or None, initial={"mode": "educational", "audience": "general", "voice": "af_heart", "density": "balanced", "length": "standard", "duration_mode": "auto", "target_seconds": 150})
+    draft = draft_context(request.user)
+    if request.method == "POST" and "draft_revision" in request.POST:
+        try:
+            draft["draft_revision"] = max(0, int(request.POST["draft_revision"]))
+        except ValueError:
+            pass
+    form = LessonForm(request.POST or None, initial=draft["draft_initial"])
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         if "duration_mode" in request.POST:
@@ -227,8 +247,9 @@ def lesson_create(request):
                             storyboard={"kind": "education", "mode": brief.mode, "beats": []},
                             status="planning_queued", planning_request=brief.model_dump(mode="json"),
                             stage="Waiting to plan your explanation…")
+                        consume_draft(request)
                     return redirect("job", pk=job.pk)
-            return render(request, "site/lesson_create.html", {"form": form})
+            return render(request, "site/lesson_create.html", {"form": form, **draft})
         # Forms opened before this redesign still use the former bounded path.
         try:
             # Script, optional length repair, visuals and optional visual repair
@@ -243,7 +264,7 @@ def lesson_create(request):
             unavailable_message = _PLANNING_MESSAGES["not_configured"]
         if client is None and not data["script"]:
             form.add_error(None, unavailable_message)
-            return render(request, "site/lesson_create.html", {"form": form})
+            return render(request, "site/lesson_create.html", {"form": form, **draft})
         if client is not None:
             # Reserve before any HTTP attempt, including failed planning.
             # Draft deletion cannot restore this daily credit allowance.
@@ -258,7 +279,7 @@ def lesson_create(request):
             if planning_limited:
                 if not data["script"]:
                     form.add_error(None, "Today's AI planning allowance is used. Add your own narration to continue, or return tomorrow.")
-                    return render(request, "site/lesson_create.html", {"form": form})
+                    return render(request, "site/lesson_create.html", {"form": form, **draft})
                 client = None
                 messages.info(request, "Today's AI planning allowance is used. Your script uses a local visual plan; you can edit it before approval.")
         sources = lookup_sources(data["subject"])
@@ -281,7 +302,9 @@ def lesson_create(request):
                 job = VideoJob.objects.create(user=request.user, title=data["title"],
                                              storyboard=plan.model_dump(mode="json"))
                 return redirect("job", pk=job.pk)
-    return render(request, "site/lesson_create.html", {"form": form})
+    response = render(request, "site/lesson_create.html", {"form": form, **draft})
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 def own_job(request, pk):
@@ -316,6 +339,7 @@ def job_detail(request, pk):
                                                       "has_image_scenes": any(beat.visual_plan and beat.visual_plan.kind in {"image", "cutout"} for beat in plan.beats),
                                                       "tutor_turns": tuple(reversed(list(job.tutor_turns.order_by("-created_at", "-pk")[:20]))) if job.status == "complete" else (),
                                                       "tutor_scenes": scene_markers(plan, job.output_manifest) if job.status == "complete" else [],
+                                                      "chapters": chapter_rows(plan, job.output_manifest) if job.status == "complete" else [],
                                                       "audience_label": dict(LESSON_AUDIENCES).get(job.storyboard.get("audience", "general")),
                                                       "voice_label": dict(LESSON_VOICES).get(job.storyboard.get("voice", "af_heart"), "English narrator"),
                                                       "visual_choices": VISUAL_CHOICES,
@@ -707,6 +731,16 @@ def ask_tutor(request, pk):
                            type(exc).__name__)
             return respond({"error": "The tutor could not finish this reply. Your question is kept here; try again."}, 503)
         return respond({"id": turn.pk, "question": question, "answer": answer})
+
+
+@login_required
+def thumbnail(request, pk):
+    job = own_job(request, pk)
+    if not thumbnail_ready(job):
+        raise Http404
+    response = FileResponse(thumbnail_path(job).open("rb"), content_type="image/jpeg")
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required

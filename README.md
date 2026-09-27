@@ -65,6 +65,9 @@ Cinetra is a **video compiler**: it turns an idea or your own narration into a s
 | **One storyboard approval** | Review the narration, source notes, labels and visual routes before rendering. Retries keep the exact approved plan. |
 | **A complete video package** | Download the MP4, SRT/VTT captions, image credits, reference notes and render manifest. Speech sets scene timing, with a closing pause and fade. |
 | **A follow-up tutor** | Ask about a completed video in a saved conversation, with in-place replies and links to replay relevant scenes. |
+| **Your video library** | Find projects by title, filter and sort them, and recognize completed videos by real frame thumbnails. |
+| **Chapters and transcript** | Jump to measured scene starts, search the approved narration and follow the current scene while watching. |
+| **Saved unfinished ideas** | The creation form saves to your account and restores on another device. Revision checks protect a newer draft from being overwritten by an older tab. |
 
 ## See it in action
 

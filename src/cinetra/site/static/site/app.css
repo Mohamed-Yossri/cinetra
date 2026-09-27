@@ -1,4 +1,57 @@
 @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=Manrope:wght@400;500;600;650;700;750;800&display=swap");
+
+/* Library and watching tools keep the studio's existing cream/green palette. */
+.library-search { display: flex; align-items: end; gap: 14px; margin: 0 0 24px; flex-wrap: wrap; }
+.library-search label, .transcript-search label { display: block; font-size: 12px; margin-bottom: 6px; }
+.library-query { flex: 1; min-width: 180px; }
+.library-search input, .library-search select, .transcript-search input { width: 100%; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 7px; padding: 11px 13px; min-height: 44px; }
+.library-search .text-link { padding: 12px 0; }
+.project-preview.has-thumbnail { aspect-ratio: 16/9; padding: 0; background: #101827; }
+.project-preview .project-thumbnail { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.project-preview.has-thumbnail .preview-duration { background: #101827e8; color: #fff; font-size: 12px; }
+.project-preview.has-thumbnail > .pill { z-index: 1; }
+.draft-save-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--green); }
+.draft-save-bar [data-draft-status] { flex: 1; min-width: 180px; }
+.draft-save-bar .draft-save-error { color: #9a422b; }
+.draft-save-bar .text-button { font-size: 12px; }
+.panel.watch-notes { padding: 28px; margin-bottom: 28px; }
+.watch-notes-heading { display: flex; align-items: start; justify-content: space-between; gap: 24px; }
+.watch-notes-heading h2 { margin: 6px 0 8px; }
+.watch-notes-heading p { font-size: 13px; color: #667268; }
+.transcript-search { min-width: 220px; }
+.watch-tools { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 12px 0 18px; font-size: 12px; color: #667268; }
+.watch-tools label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.watch-tools input { width: 16px; height: 16px; accent-color: var(--green); }
+.watch-grid { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 2.4fr); gap: 24px; }
+.chapter-list, .transcript-list { max-height: 390px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.chapter-list { display: flex; flex-direction: column; gap: 6px; }
+.chapter-link { display: flex; align-items: baseline; gap: 12px; text-align: left; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--ink); padding: 11px; line-height: 1.5; font-size: 12px; }
+.chapter-link:hover { background: var(--bg); }
+.chapter-time { color: var(--green); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.chapter-link.is-current { background: var(--mint); border-color: var(--line); }
+.transcript-list { position: relative; padding: 0 6px 0 0; }
+.transcript-scene { border-left: 3px solid transparent; padding: 12px 16px; border-radius: 0 8px 8px 0; margin-bottom: 8px; }
+.transcript-scene.is-current { border-left-color: var(--green); background: #f1f5ec; }
+.transcript-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.transcript-heading h3 { font-size: 15px; margin: 0 0 8px; }
+.transcript-heading button { font-size: 12px; flex-shrink: 0; }
+.transcript-scene p { color: var(--ink); font-size: 14px; line-height: 1.8; margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.transcript-scene mark { background: #e2edab; color: #233526; border-radius: 2px; }
+.chapter-link[hidden], .transcript-scene[hidden], .transcript-empty[hidden], .draft-save-bar button[hidden] { display: none; }
+@media (max-width: 850px) {
+  .watch-notes-heading { flex-direction: column; gap: 8px; }
+  .transcript-search { width: 100%; min-width: 0; }
+}
+@media (max-width: 600px) {
+  .library-search { gap: 10px; }
+  .library-query { flex-basis: 100%; }
+  .library-search > div:not(.library-query) { flex: 1; }
+  .panel.watch-notes { padding: 18px 14px; }
+  .watch-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .chapter-list { max-height: 155px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  .transcript-list { max-height: 360px; }
+  .transcript-scene { padding: 10px; }
+}
 :root {
   --bg: #f8f9f6;
   --paper: #fff;
