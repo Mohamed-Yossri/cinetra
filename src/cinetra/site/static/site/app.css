@@ -485,6 +485,7 @@ p {
 .tutor-suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .tutor-suggestions button { border: 1px solid var(--line); border-radius: 6px; background: var(--mint); color: var(--ink); padding: 8px 12px; }
 .tutor-form { max-width: 720px; }
+.scene-asset-preview { display: block; width: min(100%, 420px); max-height: 235px; object-fit: contain; margin: 12px 0; border-radius: 6px; background: #edf1e9; }
 .project-preview {
   aspect-ratio: 16/10;
   background: #14291f;

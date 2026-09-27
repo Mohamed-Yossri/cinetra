@@ -526,6 +526,46 @@ class StudioTests(TestCase):
         self.assertEqual(RenderReservation.objects.count(), 0)
         self.assertContains(self.client.get(reverse("job", args=[job.pk])), "no suitable licensed image")
 
+    def test_staged_image_preview_is_visible_only_to_project_owner(self):
+        from PIL import Image
+
+        job = self.lesson_project(animated=True)
+        image = Path(self.tmp.name) / "preflight.png"
+        Image.new("RGB", (640, 480), "blue").save(image)
+        preview = {"beat-01": (image, {"title": "Blue sky"})}
+        url = reverse("asset_preview", args=[job.pk, "beat-01"])
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.user)
+        with patch("cinetra.site.views.staged_assets", return_value=preview):
+            page = self.client.get(reverse("job", args=[job.pk]))
+            self.assertContains(page, url)
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/png")
+        self.assertIn("private", response["Cache-Control"])
+
+    def test_draft_can_check_images_without_approving_or_reserving_render(self):
+        self.client.force_login(self.user)
+        job = self.lesson_project(animated=True)
+        beat = job.storyboard["beats"][0]
+        beat["visual_plan"] = {"kind": "image", "asset_query": "blue sky",
+                               "actions": ["Show the image", "Move across the image"]}
+        beat["visual"] = "image"
+        beat["renderer"] = "revideo"
+        job.save(update_fields=["storyboard"])
+        url = reverse("check_images", args=[job.pk])
+        self.assertContains(self.client.get(reverse("job", args=[job.pk])), url)
+        with patch("cinetra.site.views.stage_assets", return_value={}) as stage:
+            response = self.client.post(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(stage.call_count, 1)
+        job.refresh_from_db()
+        self.assertEqual(job.status, "draft")
+        self.assertEqual(RenderReservation.objects.count(), 0)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(url).status_code, 404)
+
     def test_worker_never_researches_an_approved_image_when_staging_is_missing(self):
         job = self.lesson_project(animated=True)
         beat = job.storyboard["beats"][0]

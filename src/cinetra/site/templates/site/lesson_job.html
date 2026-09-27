@@ -42,6 +42,7 @@
           <ol>{% for action in beat.visual_plan.actions %}<li>{{ action }}</li>{% endfor %}</ol>
           {% if beat.visual_plan.labels %}<div class="scene-tags" aria-label="On-screen labels">{% for label in beat.visual_plan.labels %}<span>{{ label }}</span>{% endfor %}</div>{% endif %}
           {% if beat.visual_plan.asset_query %}<p><b>Image subject:</b> {{ beat.visual_plan.asset_query }}</p>{% endif %}
+          {% if beat.id in staged_image_ids %}<img class="scene-asset-preview" src="{% url 'asset_preview' job.pk beat.id %}" alt="Selected licensed image for {{ beat.heading }}" loading="lazy">{% endif %}
           {% if beat.visual_plan.image_prompt %}<p><b>Original illustration:</b> {{ beat.visual_plan.image_prompt }}</p><small>AI-generated conceptual artwork with camera motion.</small>{% endif %}
           {% if beat.visual_plan.illustrative %}<small>Conceptual illustration. Numerical examples are not measured data.</small>{% endif %}
         {% else %}
@@ -83,7 +84,7 @@
   <aside class="review-summary panel"><span class="eyebrow">VIDEO DIRECTION</span><h2>{{ job.video_type }}</h2><dl>
     <div><dt>Audience</dt><dd>{{ audience_label }}</dd></div><div><dt>Depth</dt><dd>{{ plan.density|title }}</dd></div><div><dt>Target</dt><dd>{{ plan.length|title }}</dd></div><div><dt>Narrator</dt><dd>{{ voice_label }}</dd></div><div><dt>Visual theme</dt><dd>{{ plan.theme_name }}</dd></div><div><dt>Music mood</dt><dd>{{ plan.music_mood|title }}</dd></div><div><dt>Video API cost</dt><dd class="green">$0.00</dd></div>
   </dl><p class="fine-print">Review the wording and visible actions. Duration is measured from the narration. {% if plan.schema_version == 3 %}Required animations and images must succeed; failed visuals stop the render instead of becoming slides.{% else %}This older plan permits basic fallback cards when a visual fails.{% endif %}</p>
-    {% if job.status == "draft" %}<form method="post" action="{% url 'approve' job.pk %}">{% csrf_token %}<input type="hidden" name="review_hash" value="{{ review_hash }}"><button class="button full">Approve &amp; render <span>→</span></button></form><small class="approval-note">This approves the exact script, voice and visual plan. Rendering then runs unattended.</small>{% endif %}
+    {% if job.status == "draft" %}{% if plan.schema_version == 3 and has_image_scenes %}<form method="post" action="{% url 'check_images' job.pk %}">{% csrf_token %}<button class="button secondary full">Check &amp; preview images ↗</button></form><p class="fine-print">{% if staged_image_ids %}The licensed images are ready. Inspect their previews beside the scenes.{% else %}Check availability before approving; missing images can be changed here.{% endif %}</p>{% endif %}<form method="post" action="{% url 'approve' job.pk %}">{% csrf_token %}<input type="hidden" name="review_hash" value="{{ review_hash }}"><button class="button full">Approve &amp; render <span>→</span></button></form><small class="approval-note">This approves the exact script, voice and visual plan. Rendering then runs unattended.</small>{% endif %}
   </aside>
 </div>
 {% if job.status == "complete" and job.fallback_count %}<div class="notice">{{ job.fallback_count }} requested diagram{{ job.fallback_count|pluralize }} failed to render in this export.</div>{% endif %}

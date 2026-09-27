@@ -32,7 +32,8 @@ These are frames from the actual 90.39-second, 1280×720, 30 fps export. The exa
 flowchart LR
     A["Topic or exact script"] --> B["Draft narration and visual plan"]
     B --> C["Review script, references, labels and routes"]
-    C --> D{"Approve storyboard once"}
+    C --> P["Check licensed images and preview scenes"]
+    P --> D{"Approve storyboard once"}
     D --> E["Kokoro narration on CPU"]
     E --> F["Measure each beat's duration"]
     F --> G{"Approved visual route"}
@@ -50,7 +51,7 @@ flowchart LR
     N --> O["MP4 + captions + credits + manifest"]
 ```
 
-The storyboard is a versioned `LessonPlan`. It contains the **exact narration and visual recipe** for every beat, the style contract and any source notes. Its approval hash is checked again before rendering; retries keep the same approved plan. Kokoro's measured speech length sets scene timing. A required visual that fails in a new plan stops the export instead of silently becoming a slide.
+The storyboard is a versioned `LessonPlan`. It contains the **exact narration and visual recipe** for every beat, the style contract and any source notes. Licensed images can be checked and previewed before approval; approval checks all required images and the render reuses those exact downloaded files. Its approval hash is checked again before rendering; retries keep the same approved plan. Kokoro's measured speech length sets scene timing. A required visual that fails in a new plan stops the export instead of silently becoming a slide.
 
 ## Architecture
 

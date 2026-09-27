@@ -24,7 +24,7 @@ from cinetra.visual_plan import VisualPlan
 from cinetra.visual_director import VisualPlanningError, recipe_actions
 from cinetra.nim import NIMClient, NIMError
 from cinetra.tutor import answer_question
-from cinetra.asset_staging import AssetStagingError, stage_assets
+from cinetra.asset_staging import AssetStagingError, stage_assets, staged_assets
 from cinetra.research import lookup_sources
 from .forms import LessonForm, ProjectForm, SigninForm, SignupForm, LESSON_AUDIENCES, LESSON_VOICES
 from .lifecycle import job_mutation_lock, serialized_job_mutation
@@ -274,13 +274,18 @@ def job_detail(request, pk):
     job = own_job(request, pk)
     if job.storyboard.get("kind") == "education":
         credits = job.output_manifest.get("sources", [])
+        plan = LessonPlan.model_validate(job.storyboard)
+        review_hash = digest(plan)
+        previews = staged_assets(plan, job_directory(job), review_hash) or {}
         return render(request, "site/lesson_job.html", {"job": job, "plan": job.storyboard, "credits": credits,
+                                                      "staged_image_ids": tuple(previews),
+                                                      "has_image_scenes": any(beat.visual_plan and beat.visual_plan.kind in {"image", "cutout"} for beat in plan.beats),
                                                       "tutor_turns": tuple(reversed(list(job.tutor_turns.order_by("-created_at", "-pk")[:20]))) if job.status == "complete" else (),
                                                       "audience_label": dict(LESSON_AUDIENCES).get(job.storyboard.get("audience", "general")),
                                                       "voice_label": dict(LESSON_VOICES).get(job.storyboard.get("voice", "af_heart"), "English narrator"),
                                                       "visual_choices": VISUAL_CHOICES,
                                                       "card_scene_count": sum(beat.get("actual_renderer") == "local_card" for beat in job.output_manifest.get("beats", [])),
-                                                      "review_hash": digest(LessonPlan.model_validate(job.storyboard))})
+                                                      "review_hash": review_hash})
     return render(
         request,
         "site/job.html",
@@ -291,6 +296,47 @@ def job_detail(request, pk):
             "uses_ai": any(s["mode"] == "generated" for s in job.storyboard["scenes"]),
         },
     )
+
+
+@login_required
+def asset_preview(request, pk, beat_id):
+    job = own_job(request, pk)
+    if job.storyboard.get("kind") != "education":
+        raise Http404
+    plan = LessonPlan.model_validate(job.storyboard)
+    images = staged_assets(plan, job_directory(job), digest(plan)) or {}
+    if beat_id not in images:
+        raise Http404
+    path, _ = images[beat_id]
+    from PIL import Image
+    with Image.open(path) as picture:
+        mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}.get(picture.format)
+    if mime is None:
+        raise Http404
+    response = FileResponse(path.open("rb"), content_type=mime)
+    response["Cache-Control"] = "private, max-age=3600"
+    return response
+
+
+@login_required
+@require_POST
+def check_images(request, pk):
+    job = own_job(request, pk)
+    if job.status != "draft" or job.storyboard.get("kind") != "education":
+        return HttpResponse("Only an educational draft can preview images.", status=409)
+    plan = LessonPlan.model_validate(job.storyboard)
+    if plan.schema_version != 3:
+        return HttpResponse("Only current visual plans can preview images.", status=409)
+    try:
+        stage_assets(plan, job_directory(job), digest(plan))
+    except AssetStagingError as exc:
+        messages.error(request, f"Scene {exc.beat_id} has no suitable licensed image. Edit its image query or visual, then check again.")
+    except Exception as exc:
+        logger.warning("Image preview failed: exception=%s", type(exc).__name__)
+        messages.error(request, "The studio could not check these images right now. Try again later.")
+    else:
+        messages.success(request, "Licensed images are ready. Review the previews below before approving.")
+    return redirect("job", pk=pk)
 
 
 @login_required
