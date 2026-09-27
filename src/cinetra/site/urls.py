@@ -30,6 +30,7 @@ urlpatterns = [
     path("studio/<uuid:pk>/status/", views.status, name="status"),
     path("studio/<uuid:pk>/cancel/", views.cancel, name="cancel"),
     path("studio/<uuid:pk>/delete/", views.delete, name="delete"),
+    path("studio/<uuid:pk>/tutor/", views.ask_tutor, name="ask_tutor"),
     path("studio/<uuid:pk>/video/", views.video, name="video"),
     path("studio/<uuid:pk>/storyboard/", views.storyboard, name="storyboard"),
     path("studio/<uuid:pk>/captions/", views.captions, name="captions"),

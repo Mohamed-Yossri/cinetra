@@ -75,7 +75,7 @@ The web process and worker run on the **same Lightning Studio**. Django handles 
 | Script and storyboard | Authored wording is preserved; idea-only drafts and visual planning use capped NVIDIA NIM requests. A bounded Wikipedia lookup attaches excerpts for **human review**, not automatic fact checking. |
 | Visuals | Trusted Manim math recipes, trusted Revideo motion, licensed Commons images and up to two locally generated still illustrations per plan. Custom Manim is isolated and has a hard repair/call limit. |
 | Sound and finish | Kokoro ONNX narration on CPU, procedural background music, FFmpeg H.264/AAC export and SRT/VTT captions. |
-| Delivery | One approval, durable job progress, retries, private MP4/ZIP downloads, complete image credits, reference notes and a render manifest. |
+| Delivery | One approval, durable job progress, retries, private MP4/ZIP downloads, complete image credits, reference notes and a render manifest. Completed lessons also have a script-grounded follow-up tutor. |
 | Cost boundary | No paid video provider or paid video fallback. NIM requests use limited API credits; Lightning compute and storage may still cost money. |
 
 ## Run it
@@ -122,4 +122,4 @@ To reproduce the mixed-renderer demo without NIM calls, inspect the printed stor
 
 Run validation with `.venv/bin/python -m pytest -q`, `.venv/bin/python manage.py test cinetra.site` and `.venv/bin/python manage.py check`. The verified mixed-renderer demo has six audio-timed scenes and zero visual fallbacks. Captions can use validated Kokoro phrase timing or an explicitly marked estimate; visual motion checks do not prove scientific accuracy or editorial quality.
 
-English is the supported narration language. Arabic voice, captions and right-to-left layouts, generated transparent cutouts and learned music are future work. The [quality review](docs/quality-review.md) and [reuse assessment](docs/reuse-research.md) explain the current limits and component choices.
+There is no per-account video quota or project-count cap. The shared studio still has daily render, AI planning and tutor limits to protect its free-tier credits and compute. Projects can be removed from the dashboard or their detail page after rendering stops. English is the supported narration language. Arabic voice, captions and right-to-left layouts, generated transparent cutouts and learned music are future work. The [quality review](docs/quality-review.md) and [reuse assessment](docs/reuse-research.md) explain the current limits and component choices.

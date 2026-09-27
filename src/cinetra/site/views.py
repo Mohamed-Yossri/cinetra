@@ -14,6 +14,7 @@ from django.db import IntegrityError, transaction
 from django.core.paginator import Paginator
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from cinetra.cli import digest
@@ -22,10 +23,11 @@ from cinetra.education import LessonPlan, plan_lesson
 from cinetra.visual_plan import VisualPlan
 from cinetra.visual_director import VisualPlanningError, recipe_actions
 from cinetra.nim import NIMClient, NIMError
+from cinetra.tutor import answer_question
 from cinetra.research import lookup_sources
 from .forms import LessonForm, ProjectForm, SigninForm, SignupForm, LESSON_AUDIENCES, LESSON_VOICES
 from .lifecycle import job_mutation_lock, serialized_job_mutation
-from .models import AuthAttempt, VideoJob, RenderReservation, PlanningReservation
+from .models import AuthAttempt, VideoJob, RenderReservation, PlanningReservation, TutorTurn, TutorReservation
 from .services import job_directory, make_board
 
 
@@ -194,19 +196,12 @@ def create(request):
         },
     )
     if request.method == "POST" and form.is_valid():
-        if request.user.video_jobs.count() >= 100:
-            form.add_error(
-                None,
-                "Your studio holds 100 projects. Delete an older project before creating another.",
-            )
-        else:
-            board = make_board(form.cleaned_data)
-            job = VideoJob.objects.create(
-                user=request.user,
-                title=form.cleaned_data["title"],
-                storyboard=board.model_dump(mode="json"),
-            )
-            return redirect("job", pk=job.pk)
+        board = make_board(form.cleaned_data)
+        job = VideoJob.objects.create(
+            user=request.user, title=form.cleaned_data["title"],
+            storyboard=board.model_dump(mode="json"),
+        )
+        return redirect("job", pk=job.pk)
     return render(request, "site/create.html", {"form": form})
 
 
@@ -214,63 +209,56 @@ def create(request):
 def lesson_create(request):
     form = LessonForm(request.POST or None, initial={"mode": "educational", "audience": "general", "voice": "af_heart", "density": "balanced", "length": "standard"})
     if request.method == "POST" and form.is_valid():
-        if request.user.video_jobs.count() >= 100:
-            form.add_error(None, "Your studio holds 100 projects. Delete an older project first.")
+        data = form.cleaned_data
+        try:
+            # One or two bounded NIM calls before the approval gate. An authored
+            # script can still plan deterministically if NIM is unavailable.
+            client = NIMClient(max_calls=3, timeout=30, max_elapsed=45, planning=True)
+        except Exception as exc:
+            client = None
+            unavailable_message = _planning_failure(exc)
         else:
-            data = form.cleaned_data
-            try:
-                # One or two bounded NIM calls before the approval gate. An authored
-                # script can still plan deterministically if NIM is unavailable.
-                client = NIMClient(max_calls=3, timeout=30, max_elapsed=45, planning=True)
-            except Exception as exc:
+            unavailable_message = _PLANNING_MESSAGES["not_configured"]
+        if client is None and not data["script"]:
+            form.add_error(None, unavailable_message)
+            return render(request, "site/lesson_create.html", {"form": form})
+        if client is not None:
+            # Reserve before any HTTP attempt, including failed planning.
+            # Draft deletion cannot restore this daily credit allowance.
+            with job_mutation_lock():
+                today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+                reservations = PlanningReservation.objects.filter(created_at__gte=today)
+                planning_limited = (
+                    reservations.count() >= settings.WEB_PLANNING_DAILY_LIMIT
+                )
+                if not planning_limited:
+                    PlanningReservation.objects.create(user=request.user)
+            if planning_limited:
+                if not data["script"]:
+                    form.add_error(None, "Today's AI planning allowance is used. Add your own narration to continue, or return tomorrow.")
+                    return render(request, "site/lesson_create.html", {"form": form})
                 client = None
-                unavailable_message = _planning_failure(exc)
-            else:
-                unavailable_message = _PLANNING_MESSAGES["not_configured"]
-            if client is None and not data["script"]:
-                form.add_error(None, unavailable_message)
-                return render(request, "site/lesson_create.html", {"form": form})
-            if client is not None:
-                # Reserve before any HTTP attempt, including failed planning.
-                # Draft deletion cannot restore this daily credit allowance.
-                with job_mutation_lock():
-                    today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
-                    reservations = PlanningReservation.objects.filter(created_at__gte=today)
-                    planning_limited = (
-                        reservations.count() >= settings.WEB_PLANNING_DAILY_LIMIT
-                        or reservations.filter(user=request.user).count() >= settings.USER_PLANNING_DAILY_LIMIT
-                    )
-                    if not planning_limited:
-                        PlanningReservation.objects.create(user=request.user)
-                if planning_limited:
-                    if not data["script"]:
-                        form.add_error(None, "Today's AI planning allowance is used. Add your own narration to continue, or return tomorrow.")
-                        return render(request, "site/lesson_create.html", {"form": form})
-                    client = None
-                    messages.info(request, "Today's AI planning allowance is used. Your script uses a local visual plan; you can edit it before approval.")
-            sources = lookup_sources(data["subject"])
-            try:
-                plan = plan_lesson(title=data["title"], subject=data["subject"],
-                                   script=data["script"], density=data["density"],
-                                   length=data["length"], client=client,
-                                   mode=data["mode"], audience=data["audience"], voice=data["voice"],
-                                   sources=tuple(sources), animated=True)
-            except VisualPlanningError as exc:
-                saved = request.POST.copy()
-                saved["script"] = exc.script
-                form = LessonForm(saved)
-                form.is_valid()
-                form.add_error(None, "Your narration is saved below, but its visual design is incomplete. Try planning again to design the scenes; no slide-only substitute was created.")
-            except Exception as exc:
-                form.add_error(None, _planning_failure(exc))
-            else:
-                with job_mutation_lock():
-                    if request.user.video_jobs.count() >= 100:
-                        form.add_error(None, "Your studio holds 100 projects. Delete an older project first.")
-                    else:
-                        job = VideoJob.objects.create(user=request.user, title=data["title"],
-                                                     storyboard=plan.model_dump(mode="json"))
-                        return redirect("job", pk=job.pk)
+                messages.info(request, "Today's AI planning allowance is used. Your script uses a local visual plan; you can edit it before approval.")
+        sources = lookup_sources(data["subject"])
+        try:
+            plan = plan_lesson(title=data["title"], subject=data["subject"],
+                               script=data["script"], density=data["density"],
+                               length=data["length"], client=client,
+                               mode=data["mode"], audience=data["audience"], voice=data["voice"],
+                               sources=tuple(sources), animated=True)
+        except VisualPlanningError as exc:
+            saved = request.POST.copy()
+            saved["script"] = exc.script
+            form = LessonForm(saved)
+            form.is_valid()
+            form.add_error(None, "Your narration is saved below, but its visual design is incomplete. Try planning again to design the scenes; no slide-only substitute was created.")
+        except Exception as exc:
+            form.add_error(None, _planning_failure(exc))
+        else:
+            with job_mutation_lock():
+                job = VideoJob.objects.create(user=request.user, title=data["title"],
+                                             storyboard=plan.model_dump(mode="json"))
+                return redirect("job", pk=job.pk)
     return render(request, "site/lesson_create.html", {"form": form})
 
 
@@ -284,6 +272,7 @@ def job_detail(request, pk):
     if job.storyboard.get("kind") == "education":
         credits = job.output_manifest.get("sources", [])
         return render(request, "site/lesson_job.html", {"job": job, "plan": job.storyboard, "credits": credits,
+                                                      "tutor_turns": tuple(reversed(list(job.tutor_turns.order_by("-created_at", "-pk")[:20]))) if job.status == "complete" else (),
                                                       "audience_label": dict(LESSON_AUDIENCES).get(job.storyboard.get("audience", "general")),
                                                       "voice_label": dict(LESSON_VOICES).get(job.storyboard.get("voice", "af_heart"), "English narrator"),
                                                       "visual_choices": VISUAL_CHOICES,
@@ -423,9 +412,6 @@ def revise_lesson(request, pk):
             original.storyboard.get("kind") != "education" or
             original.storyboard.get("schema_version") != 3):
         return HttpResponse("Only a finished or stopped animated lesson can be revised here.", status=409)
-    if request.user.video_jobs.count() >= 100:
-        messages.error(request, "Your studio holds 100 projects. Delete an older project before creating a revision.")
-        return redirect("job", pk=original.pk)
     LessonPlan.model_validate(original.storyboard)
     revision = VideoJob.objects.create(user=request.user, title=original.title,
                                        storyboard=deepcopy(original.storyboard))
@@ -467,24 +453,6 @@ def approve(request, pk):
             messages.error(
                 request,
                 "The studio has reached its daily render allowance. Please return tomorrow.",
-            )
-        elif (
-            RenderReservation.objects.filter(
-                user=request.user, created_at__gte=today
-            ).count()
-            >= settings.USER_DAILY_LIMIT
-        ):
-            messages.error(
-                request,
-                "You have used today’s render allowance. Please return tomorrow.",
-            )
-        elif (
-            request.user.video_jobs.filter(status__in=["queued", "rendering"]).count()
-            >= 2
-        ):
-            messages.error(
-                request,
-                "You already have two videos in progress. Wait for one to finish.",
             )
         else:
             with transaction.atomic():
@@ -546,6 +514,36 @@ def delete(request, pk):
     job.delete()
     messages.success(request, "Project deleted.")
     return redirect("dashboard")
+
+
+@login_required
+@require_POST
+def ask_tutor(request, pk):
+    job = own_job(request, pk)
+    if job.status != "complete" or job.storyboard.get("kind") != "education":
+        return HttpResponse("The tutor is available after an educational video is complete.", status=409)
+    question = request.POST.get("question", "").strip()
+    if not 3 <= len(question) <= 500:
+        messages.error(request, "Ask a question between 3 and 500 characters.")
+        return redirect(reverse("job", kwargs={"pk": pk}) + "#tutor")
+    with job_mutation_lock():
+        today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        if TutorReservation.objects.filter(created_at__gte=today).count() >= settings.WEB_TUTOR_DAILY_LIMIT:
+            messages.error(request, "The studio's free tutor allowance is used today. Please return tomorrow.")
+            return redirect(reverse("job", kwargs={"pk": pk}) + "#tutor")
+        TutorReservation.objects.create()
+    history = list(job.tutor_turns.order_by("-created_at", "-pk")[:3])
+    history.reverse()
+    try:
+        answer = answer_question(LessonPlan.model_validate(job.storyboard), question, history)
+    except Exception as exc:
+        logger.warning("Tutor request failed: category=%s exception=%s",
+                       getattr(exc, "category", "unavailable") if isinstance(exc, NIMError) else "unavailable",
+                       type(exc).__name__)
+        messages.error(request, "The tutor could not answer right now. Please try later.")
+    else:
+        TutorTurn.objects.create(job=job, question=question, answer=answer)
+    return redirect(reverse("job", kwargs={"pk": pk}) + "#tutor")
 
 
 @login_required

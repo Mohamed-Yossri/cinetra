@@ -13,7 +13,7 @@ from cinetra.cli import digest
 from cinetra.contracts import Storyboard
 from cinetra.education import LessonPlan, plan_lesson
 from cinetra.nim import NIMError
-from .models import VideoJob, PlanningReservation, RenderReservation
+from .models import VideoJob, PlanningReservation, RenderReservation, TutorTurn, TutorReservation
 from .services import make_board, execute_job
 
 DATA = {
@@ -111,7 +111,7 @@ class StudioTests(TestCase):
         self.assertEqual((job.approval_hash, job.approved_at), (original_hash, original_time))
         self.assertEqual(RenderReservation.objects.count(), 2)
 
-    @override_settings(USER_PLANNING_DAILY_LIMIT=1)
+    @override_settings(WEB_PLANNING_DAILY_LIMIT=1)
     def test_planning_allowance_survives_deleted_drafts_and_uses_local_script_fallback(self):
         self.client.force_login(self.user)
         data = {
@@ -417,7 +417,7 @@ class StudioTests(TestCase):
         self.assertEqual(RenderReservation.objects.count(), 0)
         self.assertEqual(PlanningReservation.objects.count(), 0)
 
-    def test_revision_rejects_active_drafts_and_legacy_plans_and_enforces_project_limit(self):
+    def test_revision_rejects_active_drafts_and_legacy_plans_without_project_limit(self):
         self.client.force_login(self.user)
         original = self.lesson_project(animated=True)
         for status in ("draft", "queued", "rendering"):
@@ -434,8 +434,9 @@ class StudioTests(TestCase):
                                       for _ in range(98)])
         self.assertEqual(self.user.video_jobs.count(), 100)
         response = self.client.post(reverse("revise_lesson", args=[original.pk]), follow=True)
-        self.assertContains(response, "Your studio holds 100 projects")
-        self.assertEqual(self.user.video_jobs.count(), 100)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.redirect_chain), 1)
+        self.assertEqual(self.user.video_jobs.count(), 101)
         self.assertEqual(RenderReservation.objects.count(), 0)
         self.assertEqual(PlanningReservation.objects.count(), 0)
 
@@ -845,7 +846,61 @@ class StudioTests(TestCase):
         self.client.post(reverse("delete", args=[job.pk]))
         self.assertFalse(VideoJob.objects.exists())
 
-    @override_settings(USER_DAILY_LIMIT=1)
+    def test_dashboard_exposes_owner_only_project_deletion(self):
+        self.client.force_login(self.user)
+        job = self.project()
+        page = self.client.get(reverse("dashboard"))
+        self.assertContains(page, reverse("delete", args=[job.pk]))
+        self.assertContains(page, "Delete project")
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(reverse("delete", args=[job.pk])).status_code, 404)
+        self.assertTrue(VideoJob.objects.filter(pk=job.pk).exists())
+
+    @override_settings(WEB_DAILY_LIMIT=20)
+    def test_account_can_queue_more_than_old_daily_and_active_limits(self):
+        self.client.force_login(self.user)
+        for _ in range(6):
+            job = self.project()
+            self.approve(job)
+            job.refresh_from_db()
+            self.assertEqual(job.status, "queued")
+        self.assertEqual(RenderReservation.objects.count(), 6)
+
+    def test_completed_lesson_tutor_is_private_persistent_and_deleted_with_project(self):
+        job = self.lesson_project(animated=True)
+        job.status = "complete"
+        job.save(update_fields=["status"])
+        url = reverse("ask_tutor", args=[job.pk])
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(url, {"question": "Explain gravity more simply"}).status_code, 404)
+        self.client.force_login(self.user)
+        with patch("cinetra.site.views.answer_question", return_value="Gravity pulls the Moon inward.") as tutor:
+            self.assertEqual(self.client.post(url, {"question": "Explain gravity more simply"}).status_code, 302)
+            self.assertEqual(tutor.call_count, 1)
+        page = self.client.get(reverse("job", args=[job.pk]))
+        self.assertContains(page, "Gravity pulls the Moon inward.")
+        self.assertContains(page, "Explain simply")
+        self.assertEqual(TutorTurn.objects.filter(job=job).count(), 1)
+        self.client.post(reverse("delete", args=[job.pk]))
+        self.assertFalse(TutorTurn.objects.exists())
+        self.assertEqual(TutorReservation.objects.count(), 1)
+
+    @override_settings(WEB_TUTOR_DAILY_LIMIT=1)
+    def test_tutor_has_shared_credit_cap_and_requires_completed_lesson(self):
+        job = self.lesson_project(animated=True)
+        self.client.force_login(self.user)
+        url = reverse("ask_tutor", args=[job.pk])
+        self.assertEqual(self.client.post(url, {"question": "Explain gravity"}).status_code, 409)
+        job.status = "complete"
+        job.save(update_fields=["status"])
+        with patch("cinetra.site.views.answer_question", return_value="An explanation") as tutor:
+            self.client.post(url, {"question": "Explain gravity"})
+            self.client.post(url, {"question": "Explain it another way"})
+            self.assertEqual(tutor.call_count, 1)
+        self.assertEqual(TutorTurn.objects.count(), 1)
+        self.assertEqual(TutorReservation.objects.count(), 1)
+
+    @override_settings(WEB_DAILY_LIMIT=1)
     def test_daily_budget_and_render_attempt_cap(self):
         self.client.force_login(self.user)
         first = self.project()
@@ -900,7 +955,7 @@ class StudioTests(TestCase):
         self.assertContains(response, "&lt;script&gt;")
         self.assertNotContains(response, "<script>alert(1)</script>")
 
-    @override_settings(USER_DAILY_LIMIT=1)
+    @override_settings(WEB_DAILY_LIMIT=1)
     def test_deleting_project_does_not_reset_daily_allowance(self):
         self.client.force_login(self.user)
         first = self.project()

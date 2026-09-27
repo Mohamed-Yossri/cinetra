@@ -86,7 +86,9 @@ class NIMClient:
         self.max_attempts = max_attempts
         self.budget_lock = threading.Lock()
 
-    def complete(self, prompt, *, image: Path | None = None, vision=False):
+    def complete(self, prompt, *, image: Path | None = None, vision=False, max_tokens=3500):
+        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 1 <= max_tokens <= 3500:
+            raise ValueError("Invalid response token budget")
         model = VISION_MODEL if vision else CODEGEN_MODEL
         with self.budget_lock:
             if self.max_elapsed is not None and self.deadline is None:
@@ -136,7 +138,7 @@ class NIMClient:
                         model=model,
                         messages=[{"role": "user", "content": content}],
                         temperature=0.2,
-                        max_tokens=3500,
+                        max_tokens=max_tokens,
                         **request_options,
                     )
                 finally:

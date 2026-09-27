@@ -26,6 +26,12 @@ document.querySelectorAll("[data-confirm]").forEach((form) =>
     if (!confirm(form.dataset.confirm)) event.preventDefault();
   }),
 );
+document.querySelectorAll("[data-tutor-question]").forEach((button) =>
+  button.addEventListener("click", () => {
+    const field = document.querySelector(".tutor-form textarea[name=question]");
+    if (field) { field.value = button.dataset.tutorQuestion; field.focus(); }
+  }),
+);
 const render = document.querySelector("[data-status-url]");
 if (render) {
   let timer, controller;

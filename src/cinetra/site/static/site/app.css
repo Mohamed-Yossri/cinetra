@@ -474,6 +474,17 @@ p {
   transform: translateY(-3px);
   box-shadow: 0 8px 25px #283d2710;
 }
+.project-main { display: block; }
+.project-actions { padding: 0 18px 8px; border-top: 1px solid var(--line); }
+.project-actions .text-button { padding: 9px 0; }
+.tutor-panel { margin-bottom: 32px; }
+.tutor-history { max-height: 520px; overflow-y: auto; margin: 20px 0; }
+.tutor-turn { border-top: 1px solid var(--line); padding: 14px 0; }
+.tutor-turn p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tutor-question { color: var(--ink); }
+.tutor-suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.tutor-suggestions button { border: 1px solid var(--line); border-radius: 6px; background: var(--mint); color: var(--ink); padding: 8px 12px; }
+.tutor-form { max-width: 720px; }
 .project-preview {
   aspect-ratio: 16/10;
   background: #14291f;

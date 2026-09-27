@@ -103,3 +103,19 @@ class PlanningReservation(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class TutorTurn(models.Model):
+    job = models.ForeignKey(VideoJob, on_delete=models.CASCADE, related_name="tutor_turns")
+    question = models.CharField(max_length=500)
+    answer = models.TextField(max_length=3000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+
+
+class TutorReservation(models.Model):
+    """Shared free-tier tutor allowance, retained when a project is deleted."""
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
