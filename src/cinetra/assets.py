@@ -53,8 +53,11 @@ def search_queries(query: str) -> tuple[str, ...]:
     if not words:
         return ()
     primary = " ".join(words[:8])
-    # A shorter second query helps when sentence fragments overconstrain Commons.
-    short = " ".join(words[:3])
+    # A shorter second query helps when even a concise three-word query contains
+    # a modifier that Commons treats as the main subject (for example,
+    # ``blue sky daytime``). Keep three subject words for longer prompts, but
+    # relax a three-word query to its two-word core.
+    short = " ".join(words[:3] if len(words) > 3 else words[:2])
     return (primary,) if primary == short else (primary, short)
 
 

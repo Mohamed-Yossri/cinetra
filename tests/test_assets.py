@@ -73,6 +73,7 @@ def test_sentence_queries_strip_visual_fluff_and_bound_words():
     assert queries == ("water clouds mountains valleys sunlight", "water clouds mountains")
     assert all(len(query.split()) <= 8 for query in assets.search_queries(" ".join("term" + str(i) for i in range(40))))
     assert assets.search_queries("Explain how SVM works") == ("support vector machine works", "support vector machine")
+    assert assets.search_queries("blue sky daytime") == ("blue sky daytime", "blue sky")
     assert assets.search_queries("a simple photo") == ()
 
 

@@ -1,6 +1,6 @@
 # Cinetra — development handoff
 
-Updated September 28, 2026. Read AGENTS.md first. Never include credentials, raw HTTP headers, account data or render logs in this file.
+Updated September 29, 2026. Read AGENTS.md first. Never include credentials, raw HTTP headers, account data or render logs in this file.
 
 ## Product and user decisions
 
@@ -17,6 +17,10 @@ The studio root `/teamspace/studios/this_studio` is the repository and also the 
 Repository: https://github.com/Mohamed-Yossri/cinetra
 Website: https://8080-01m3chr5pk48r89jgpx07ckmq4.cloudspaces.litng.ai
 Stable bookmark: https://mohamed-yossri.github.io/cinetra-link/
+
+## September 29 concise licensed-image query repair
+
+Approval of the user's 16-beat “The Sky” draft was blocked at beat 16 even though its reviewed query, `blue sky daytime`, described a common photograph. The Commons resolver used the same three terms for both of its searches, so no relaxation occurred; the first eight results were either irrelevant or used licenses outside the existing allowlist. `assets.search_queries()` now retries an exact three-word query with its two-word subject core while preserving the eight-candidate total, host restrictions, attribution, raster validation and license allowlist. A live bounded lookup selected a reusable CC BY 4.0 blue-sky photograph, and all three licensed-image scenes in that exact draft were staged successfully under its unchanged approval hash. The storyboard was not edited or approved. The focused asset/staging suite passed **25 tests** without NIM or paid APIs.
 
 ## September 28 video library, chapters and saved ideas
 
